@@ -21,6 +21,13 @@ SoundComfortApo::SoundComfortApo() { InterlockedIncrement(&g_objects); }
 SoundComfortApo::~SoundComfortApo() { InterlockedDecrement(&g_objects); }
 
 STDMETHODIMP SoundComfortApo::QueryInterface(REFIID riid, void** ppv) {
+    {
+        wchar_t iid[64] = L"";
+        StringFromGUID2(riid, iid, 64);
+        char a[64] = "";
+        WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
+        ApoLog("QueryInterface %s", a);
+    }
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
     if (riid == __uuidof(IUnknown) || riid == __uuidof(IAudioProcessingObject))
@@ -47,22 +54,28 @@ STDMETHODIMP_(ULONG) SoundComfortApo::AddRef() { return InterlockedIncrement(&re
 
 STDMETHODIMP_(ULONG) SoundComfortApo::Release() {
     const ULONG r = InterlockedDecrement(&refs_);
-    if (r == 0) delete this;
+    if (r == 0) {
+        ApoLog("APO destroyed (locked=%d, blocks=%llu)", locked_ ? 1 : 0, static_cast<unsigned long long>(blocks_));
+        delete this;
+    }
     return r;
 }
 
 STDMETHODIMP SoundComfortApo::Reset() {
+    ApoLog("Reset");
     engine_.reset();
     return S_OK;
 }
 
 STDMETHODIMP SoundComfortApo::GetLatency(HNSTIME* pTime) {
+    ApoLog("GetLatency locked=%d", locked_ ? 1 : 0);
     if (!pTime) return E_POINTER;
     *pTime = locked_ ? static_cast<HNSTIME>(engine_.latencyFrames() * 10000000.0 / sampleRate_) : 0;
     return S_OK;
 }
 
 STDMETHODIMP SoundComfortApo::GetRegistrationProperties(APO_REG_PROPERTIES** ppRegProps) {
+    ApoLog("GetRegistrationProperties");
     if (!ppRegProps) return E_POINTER;
     auto* p = static_cast<APO_REG_PROPERTIES*>(CoTaskMemAlloc(sizeof(APO_REG_PROPERTIES)));
     if (!p) return E_OUTOFMEMORY;
@@ -153,6 +166,7 @@ STDMETHODIMP SoundComfortApo::IsOutputFormatSupported(IAudioMediaType* pOpposite
 }
 
 STDMETHODIMP SoundComfortApo::GetInputChannelCount(UINT32* pu32ChannelCount) {
+    ApoLog("GetInputChannelCount -> %u", channels_);
     if (!pu32ChannelCount) return E_POINTER;
     *pu32ChannelCount = channels_;
     return S_OK;
@@ -277,6 +291,16 @@ STDMETHODIMP_(void) SoundComfortApo::APOProcess(UINT32 numIn, APO_CONNECTION_PRO
 
     dst->u32ValidFrameCount = frames;
     dst->u32BufferFlags = BUFFER_VALID;
+}
+
+STDMETHODIMP_(UINT32) SoundComfortApo::CalcInputFrames(UINT32 outputFrames) {
+    ApoLog("CalcInputFrames %u", outputFrames);
+    return outputFrames;
+}
+
+STDMETHODIMP_(UINT32) SoundComfortApo::CalcOutputFrames(UINT32 inputFrames) {
+    ApoLog("CalcOutputFrames %u", inputFrames);
+    return inputFrames;
 }
 
 }  // namespace sc

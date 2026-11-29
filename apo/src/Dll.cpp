@@ -40,7 +40,11 @@ public:
         if (!apo) return E_OUTOFMEMORY;
         const HRESULT hr = apo->QueryInterface(riid, ppv);
         apo->Release();
-        ApoLog("CreateInstance -> 0x%08lx", static_cast<unsigned long>(hr));
+        wchar_t iid[64] = L"";
+        StringFromGUID2(riid, iid, 64);
+        char a[64] = "";
+        WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
+        ApoLog("CreateInstance %s -> 0x%08lx", a, static_cast<unsigned long>(hr));
         return hr;
     }
     STDMETHODIMP LockServer(BOOL lock) override {

@@ -41,8 +41,8 @@ public:
     // IAudioProcessingObjectRT
     STDMETHODIMP_(void) APOProcess(UINT32 numIn, APO_CONNECTION_PROPERTY** in, UINT32 numOut,
                                    APO_CONNECTION_PROPERTY** out) override;
-    STDMETHODIMP_(UINT32) CalcInputFrames(UINT32 outputFrames) override { return outputFrames; }
-    STDMETHODIMP_(UINT32) CalcOutputFrames(UINT32 inputFrames) override { return inputFrames; }
+    STDMETHODIMP_(UINT32) CalcInputFrames(UINT32 outputFrames) override;
+    STDMETHODIMP_(UINT32) CalcOutputFrames(UINT32 inputFrames) override;
 
     // IAudioProcessingObjectConfiguration
     STDMETHODIMP LockForProcess(UINT32 numIn, APO_CONNECTION_DESCRIPTOR** in, UINT32 numOut,
