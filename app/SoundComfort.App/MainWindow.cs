@@ -523,7 +523,7 @@ internal sealed class MainWindow : Window
     {
         var now = Theme.Label("", 13, Theme.TextMuted);
         var more = Theme.Label("", 12, Theme.TextMuted).With(t => { t.LineHeight = 18; t.Margin = new Thickness(0, 6, 0, 0); t.Visibility = Visibility.Collapsed; });
-        var link = Theme.Label("Qué consigo moviéndolo  ", 12, Theme.TextFaint, FontWeights.SemiBold);
+        var link = Theme.Label("Qué consigo moviéndolo ›", 12, Theme.TextFaint, FontWeights.SemiBold);
         link.Cursor = Cursors.Hand;
         link.Margin = new Thickness(0, 8, 0, 0);
         link.MouseLeftButtonUp += (_, _) => ToggleHelp(s);
@@ -537,7 +537,7 @@ internal sealed class MainWindow : Window
         if (!_helpBlocks.TryGetValue(s, out var b)) return;
         bool open = b.More.Visibility != Visibility.Visible;
         b.More.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        b.Toggle.Text = open ? "Ocultar  " : "Qué consigo moviéndolo  ";
+        b.Toggle.Text = open ? "Ocultar" : "Qué consigo moviéndolo ›";
     }
 
     private void SetHelp(Setting s, string full)
