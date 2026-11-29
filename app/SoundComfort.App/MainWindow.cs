@@ -341,7 +341,6 @@ internal sealed class MainWindow : Window
         _savePreset.Margin = new Thickness(8, 0, 0, 0);
         _savePreset.Padding = new Thickness(14, 6, 14, 6);
         _savePreset.Click += SavePreset;
-        var saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), _presetName } };
 
         // Placeholder shown while the name box is empty.
         var placeholder = Theme.Label("Nombre para tus ajustes actuales…", 13, Theme.TextFaint);
@@ -350,7 +349,7 @@ internal sealed class MainWindow : Window
         placeholder.Margin = new Thickness(11, 0, 0, 0);
         _presetName.TextChanged += (_, _) => placeholder.Visibility = _presetName.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var nameBox = new Grid { Children = { _presetName, placeholder } };
-        saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), nameBox } };
+        var saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), nameBox } };
         _userChips.Margin = new Thickness(0, 0, 0, 4);
         _presetHint.Margin = new Thickness(0, 6, 0, 0);
         RebuildUserPresets();
