@@ -236,12 +236,25 @@ internal static class SelfTest
             window.Close();
             window = new MainWindow(model, registry, a => Task.FromResult(new Elevation.Result(true, "ok")))
             { Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false };
+            // Simulated half hour of a film (quiet dialogue, action, music) so the charts show something.
+            var rnd = new Random(7);
+            for (int i = 0; i < 18000; i++)
+            {
+                double t = i / 10.0;
+                double scene = Math.Sin(t / 40) * 10 + Math.Sin(t / 7) * 4;
+                float inp = (float)(-30 + scene + rnd.NextDouble() * 3);
+                float outp = (float)(-20 + (inp + 30) * 0.15 + rnd.NextDouble());
+                bool talk = Math.Sin(t / 9) > 0.1;
+                if (i % 900 > 860) { model.History.Add(float.NaN, float.NaN, float.NaN, float.NaN); continue; }
+                model.History.Add(inp, outp, outp - inp, talk ? 70 + (float)rnd.NextDouble() * 25 : (float)rnd.NextDouble() * 30);
+            }
             window.Show();
             Pump(3500);  // let the meters and history fill
             Render(window, Path.Combine(outDir, "2-principal.png"));
             RenderFullContent(window, Path.Combine(outDir, "2b-principal-completa.png"));
             Say(ContentFits(window) ? "info: todo cabe sin desplazarse" : $"info: hace falta desplazarse (ventana de {window.ActualHeight:0} px)");
 
+            window.HoverChartForTest();
             window.ExpandAll();
             Pump(300);
             RenderFullContent(window, Path.Combine(outDir, "2d-principal-desplegada.png"));

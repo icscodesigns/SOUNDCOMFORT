@@ -47,6 +47,9 @@ public sealed class ControlModel
     public float[] OutputHistory { get; } = Fill(new float[HistoryLength], -70f);
     public int HistoryHead { get; private set; }
 
+    /// <summary>Loudness, applied gain and voice at 30 s / 5 min / 30 min, for the charts.</summary>
+    public MeterHistory History { get; } = new();
+
     private static float[] Fill(float[] a, float v) { Array.Fill(a, v); return a; }
 
     // ---- volume log -------------------------------------------------------------------------
@@ -243,6 +246,9 @@ public sealed class ControlModel
             ? m.OutputShortTermLufs - m.InputShortTermLufs
             : 0f;
         if (!float.IsFinite(total) || m.InputShortTermLufs < -60f) total = 0f;
+        bool sound = live && m.InputShortTermLufs > -60f;
+        History.Add(sound ? m.InputShortTermLufs : float.NaN, sound ? m.OutputShortTermLufs : float.NaN,
+                    sound ? total : float.NaN, sound ? m.VoiceProbability * 100f : float.NaN);
         if (Recorder is { } rec)
         {
             var now = Clock();
