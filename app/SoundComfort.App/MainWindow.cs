@@ -77,7 +77,7 @@ internal sealed class MainWindow : Window
     // Overlay (devices, welcome).
     private readonly ScrollIndicator _scrollIndicator = new();
     private readonly Grid _overlay = new() { Visibility = Visibility.Collapsed, Background = Theme.Overlay };
-    private readonly ContentControl _overlayContent = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContentControl _overlayContent = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center, HorizontalContentAlignment = HorizontalAlignment.Stretch };
 
     public MainWindow(ControlModel model, IRegistryAccess registry, Func<string[], Task<Elevation.Result>> runElevated)
     {
@@ -86,13 +86,20 @@ internal sealed class MainWindow : Window
         _runElevated = runElevated;
 
         Title = "SoundComfort";
-        Width = 1100;
-        // Fits on small or scaled screens; the content scrolls if it does not fit.
-        Height = Math.Min(860, Math.Max(560, SystemParameters.WorkArea.Height - 24));
-        MinWidth = 1100;
-        MinHeight = 520;
-        ResizeMode = ResizeMode.CanMinimize;
-        SizeChanged += (_, _) => _scrollIndicator.InvalidateVisual();
+        // A normal window: resizable and maximizable. The layout switches to one column when narrow
+        // and the content scrolls when it does not fit.
+        Width = Math.Min(1100, SystemParameters.WorkArea.Width - 24);
+        Height = Math.Min(860, Math.Max(480, SystemParameters.WorkArea.Height - 24));
+        MinWidth = 520;
+        MinHeight = 420;
+        ResizeMode = ResizeMode.CanResize;
+        SizeChanged += (_, e) => { ApplyLayout(e.NewSize.Width); _scrollIndicator.InvalidateVisual(); };
+        StateChanged += (_, _) =>
+        {
+            // A maximized borderless window extends past the screen edge by the resize border.
+            if (Content is FrameworkElement root) root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+            if (_maximize is not null) _maximize.ToolTip = WindowState == WindowState.Maximized ? "Restaurar" : "Maximizar";
+        };
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.Background;
         FontFamily = Theme.Font;
@@ -101,7 +108,7 @@ internal sealed class MainWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 52,
-            ResizeBorderThickness = new Thickness(0),
+            ResizeBorderThickness = new Thickness(6),
             GlassFrameThickness = new Thickness(0, 0, 0, 1),
             CornerRadius = new CornerRadius(8),
             UseAeroCaptionButtons = false,
@@ -134,9 +141,11 @@ internal sealed class MainWindow : Window
         var titleBar = BuildTitleBar();
         root.Children.Add(titleBar);
 
-        var content = new Grid { Margin = new Thickness(20, 4, 20, 20) };
+        var content = _content;
+        content.Margin = new Thickness(20, 4, 20, 20);
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -157,11 +166,11 @@ internal sealed class MainWindow : Window
         Grid.SetColumnSpan(_banner, 3);
         content.Children.Add(_banner);
 
-        var left = BuildComfortCard();
+        var left = _left = (FrameworkElement)BuildComfortCard();
         Grid.SetRow(left, 1);
         content.Children.Add(left);
 
-        var right = new Grid();
+        var right = _right;
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(16) });
         right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -176,10 +185,49 @@ internal sealed class MainWindow : Window
         root.Children.Add(scroller);
         root.Children.Add(_scrollIndicator);
 
-        _overlay.Children.Add(_overlayContent);
+        _overlay.Children.Add(new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            Content = _overlayContent,
+        });
         Grid.SetRowSpan(_overlay, 2);
         root.Children.Add(_overlay);
+        ApplyLayout(Width);
         return root;
+    }
+
+    private readonly Grid _content = new();
+    private readonly Grid _right = new();
+    private FrameworkElement? _left;
+    private ActionButton? _maximize;
+    private bool? _wide;
+
+    /// <summary>Two columns on wide windows, one column (comfort first) on narrow ones.</summary>
+    private void ApplyLayout(double width)
+    {
+        if (_left is null || double.IsNaN(width)) return;
+        bool wide = width >= 980;
+        var cols = _content.ColumnDefinitions;
+        if (wide)
+        {
+            double leftWidth = Math.Clamp((width - 40) * 0.36, 380, 480);
+            cols[0].Width = new GridLength(leftWidth);
+            cols[1].Width = new GridLength(16);
+            cols[2].Width = new GridLength(1, GridUnitType.Star);
+        }
+        if (_wide == wide) return;
+        _wide = wide;
+        if (!wide)
+        {
+            cols[0].Width = new GridLength(1, GridUnitType.Star);
+            cols[1].Width = new GridLength(0);
+            cols[2].Width = new GridLength(0);
+        }
+        Grid.SetRow(_right, wide ? 1 : 2);
+        Grid.SetColumn(_right, wide ? 2 : 0);
+        _right.Margin = wide ? new Thickness(0) : new Thickness(0, 16, 0, 0);
     }
 
     private UIElement BuildTitleBar()
@@ -203,7 +251,10 @@ internal sealed class MainWindow : Window
         _devicesButton.Margin = new Thickness(0, 0, 8, 0);
         _devicesButton.Padding = new Thickness(12, 6, 14, 6);
         WindowChrome.SetIsHitTestVisibleInChrome(_devicesButton, true);
-        var buttons = Theme.Row(_devicesButton, min, close);
+        _maximize = new ActionButton("", ButtonKind.Ghost, "\uE922") { Width = 44, Height = 36, Padding = new Thickness(0), ToolTip = "Maximizar" };
+        _maximize.Click += () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        WindowChrome.SetIsHitTestVisibleInChrome(_maximize, true);
+        var buttons = Theme.Row(_devicesButton, min, _maximize, close);
         buttons.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(buttons, Dock.Right);
         bar.Children.Add(buttons);
@@ -641,7 +692,7 @@ internal sealed class MainWindow : Window
             Theme.Label($"Atajo global: {_model.Config.Hotkey} activa o desactiva el procesado.", 12, Theme.TextMuted)
                 .With(t => t.Margin = new Thickness(0, 10, 0, 0)),
             close);
-        ShowOverlay(Theme.CardBox(body, new Thickness(26)).With(b => b.Width = 620), "devices");
+        ShowOverlay(Theme.CardBox(body, new Thickness(26)).With(b => { b.MaxWidth = 620; b.Margin = new Thickness(16); }), "devices");
     }
 
     private UIElement DeviceRow(AudioEndpoint e)
@@ -754,7 +805,7 @@ internal sealed class MainWindow : Window
             Theme.Heading("¿Qué sueles escuchar?").With(h => h.Margin = new Thickness(0, 18, 0, 6)),
             chips,
             start);
-        ShowOverlay(Theme.CardBox(body, new Thickness(28)).With(b => b.Width = 560), "welcome");
+        ShowOverlay(Theme.CardBox(body, new Thickness(28)).With(b => { b.MaxWidth = 560; b.Margin = new Thickness(16); }), "welcome");
     }
 
     private static UIElement Bullet(string text)

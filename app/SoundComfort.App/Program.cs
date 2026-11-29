@@ -226,6 +226,12 @@ internal static class SelfTest
             RenderFullContent(window, Path.Combine(outDir, "2b-principal-completa.png"));
             Say(ContentFits(window) ? "info: todo cabe sin desplazarse" : $"info: hace falta desplazarse (ventana de {window.ActualHeight:0} px)");
 
+            window.Width = 600;
+            Pump(400);
+            RenderFullContent(window, Path.Combine(outDir, "5-ventana-estrecha.png"));
+            window.Width = 1100;
+            Pump(300);
+
             var showDevices = typeof(MainWindow).GetMethod("ShowDevices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             showDevices?.Invoke(window, null);
             Pump(300);

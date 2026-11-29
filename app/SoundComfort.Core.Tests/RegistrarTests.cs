@@ -216,3 +216,12 @@ public class GlobalPolicyTests
         Assert.Equal(0, reg.Get(EffectRegistrar.AudioPolicyKey, "DisableProtectedAudioDG")!.Data);
     }
 }
+
+public class NativeLayoutTests
+{
+    // A wrong layout silently fails to enable the backup/restore privileges ("Acceso denegado").
+#pragma warning disable CA1416
+    [Fact]
+    public void TokenPrivilegesMatchesWindows() => Assert.Equal(16, WindowsRegistry.TokenPrivilegesSize);
+#pragma warning restore CA1416
+}

@@ -89,14 +89,29 @@ public sealed class WindowsRegistry : IRegistryAccess
         const int KEY_ALL_ACCESS = 0xF003F;
         int r = RegCreateKeyExW(new IntPtr(unchecked((int)0x80000002)), path, 0, null, REG_OPTION_BACKUP_RESTORE,
                                 KEY_ALL_ACCESS, IntPtr.Zero, out var handle, out _);
+        if (r == 0) return handle;
+        handle.Dispose();
+        // Keys we own (SOFTWARE\SoundComfort, the audio policy) open normally as administrator.
+        int r2 = RegCreateKeyExW(new IntPtr(unchecked((int)0x80000002)), path, 0, null, 0,
+                                 KEY_ALL_ACCESS, IntPtr.Zero, out var normal, out _);
+        if (r2 == 0) return normal;
+        normal.Dispose();
         Check(r, $"abrir {path}");
         return handle;
     }
 
     private static void Check(int result, string what)
     {
-        if (result != 0) throw new Win32Exception(result, $"No se pudo {what}: {new Win32Exception(result).Message}");
+        if (result == 0) return;
+        var extra = PrivilegeWarnings.Count > 0 ? $" (privilegios: {string.Join("; ", PrivilegeWarnings)})" : "";
+        throw new Win32Exception(result, $"No se pudo {what}: {new Win32Exception(result).Message}{extra}");
     }
+
+    /// <summary>Privileges that could not be enabled (shown in the error message to help diagnose).</summary>
+    public static List<string> PrivilegeWarnings { get; } = new();
+
+    /// <summary>Native size of TOKEN_PRIVILEGES with one entry (must be 16 bytes).</summary>
+    public static int TokenPrivilegesSize => Marshal.SizeOf<TOKEN_PRIVILEGES>();
 
     private static void EnablePrivileges()
     {
@@ -113,12 +128,14 @@ public sealed class WindowsRegistry : IRegistryAccess
         {
             if (!LookupPrivilegeValueW(null, name, out var luid)) return;
             var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1, Luid = luid, Attributes = 0x2 /* SE_PRIVILEGE_ENABLED */ };
-            AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+            if (!AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero) || Marshal.GetLastWin32Error() != 0)
+                PrivilegeWarnings.Add($"{name}: {new Win32Exception(Marshal.GetLastWin32Error()).Message}");
         }
         finally { CloseHandle(token); }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    // LUID_AND_ATTRIBUTES is 4-byte aligned: the LUID starts at offset 4, not 8.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
     private struct TOKEN_PRIVILEGES { public int PrivilegeCount; public long Luid; public int Attributes; }
 
     private sealed class SafeRegHandle : Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid
