@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
 
     // Shared memory (created by the APO).
     HANDLE map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, sc::kSharedName);
+    if (!map) map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, sc::kSharedNameLocal);
     auto* block = map ? static_cast<sc::SharedBlock*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sc::SharedBlock))) : nullptr;
     EXPECT(block && block->magic == sc::kSharedMagic, "shared block created");
 

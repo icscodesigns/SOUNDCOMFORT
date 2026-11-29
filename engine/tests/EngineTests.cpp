@@ -75,18 +75,24 @@ void runEngine(Engine& e, std::vector<float>& x, int blockFrames = 441) {
 // 8x oversampled peak (independent of the limiter's own detector).
 double truePeakDb(const std::vector<float>& x, int ch) {
     const size_t frames = x.size() / ch;
+    // Windowed-sinc kernel, computed once (8 phases x 33 taps).
+    static const auto kernel = [] {
+        std::vector<double> h(8 * 33);
+        for (int ph = 0; ph < 8; ++ph)
+            for (int k = -16; k <= 16; ++k) {
+                const double t = k - ph / 8.0;
+                const double s = std::abs(t) < 1e-9 ? 1.0 : std::sin(kPi * t) / (kPi * t);
+                h[ph * 33 + k + 16] = s * (0.5 + 0.5 * std::cos(kPi * t / 17.0));
+            }
+        return h;
+    }();
     double peak = 0;
     for (int c = 0; c < ch; ++c)
         for (size_t i = 16; i + 16 < frames; ++i)
             for (int ph = 0; ph < 8; ++ph) {
-                const double t0 = ph / 8.0;
+                const double* h = &kernel[ph * 33];
                 double acc = 0;
-                for (int k = -16; k <= 16; ++k) {
-                    const double t = k - t0;
-                    const double s = std::abs(t) < 1e-9 ? 1.0 : std::sin(kPi * t) / (kPi * t);
-                    const double w = 0.5 + 0.5 * std::cos(kPi * t / 17.0);
-                    acc += x[(i + k) * ch + c] * s * w;
-                }
+                for (int k = -16; k <= 16; ++k) acc += x[(i + k) * ch + c] * h[k + 16];
                 peak = std::max(peak, std::abs(acc));
             }
     return 20 * std::log10(std::max(peak, 1e-12));
@@ -447,6 +453,7 @@ TEST(cpu_usage_is_low) {
 }
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // progress is visible even when redirected
     const std::string filter = argc > 1 ? argv[1] : "";
     int run = 0;
     for (auto& t : registry()) {

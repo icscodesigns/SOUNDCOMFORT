@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -222,6 +223,8 @@ internal static class SelfTest
             window.Show();
             Pump(3500);  // let the meters and history fill
             Render(window, Path.Combine(outDir, "2-principal.png"));
+            RenderFullContent(window, Path.Combine(outDir, "2b-principal-completa.png"));
+            Say(ContentFits(window) ? "info: todo cabe sin desplazarse" : $"info: hace falta desplazarse (ventana de {window.ActualHeight:0} px)");
 
             var showDevices = typeof(MainWindow).GetMethod("ShowDevices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             showDevices?.Invoke(window, null);
@@ -294,6 +297,30 @@ internal static class SelfTest
             System.Windows.Threading.Dispatcher.PushFrame(frame);
             Thread.Sleep(15);
         }
+    }
+
+    private static ScrollViewer? Scroller(Window w) =>
+        ((Grid)w.Content).Children.OfType<ScrollViewer>().FirstOrDefault();
+
+    private static bool ContentFits(Window w) => Scroller(w) is { } sv && sv.ExtentHeight <= sv.ViewportHeight + 1;
+
+    private static void RenderFullContent(Window w, string path)
+    {
+        if (Scroller(w)?.Content is not FrameworkElement content) return;
+        double width = content.ActualWidth, height = content.ActualHeight;
+        var bmp = new RenderTargetBitmap((int)(width * 1.5), (int)(height * 1.5), 144, 144, PixelFormats.Pbgra32);
+        var bg = new DrawingVisual();
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, width, height));
+        bmp.Render(bg);
+        var brush = new VisualBrush(content) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen()) dc.DrawRectangle(brush, null, new Rect(0, 0, width, height));
+        bmp.Render(dv);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        enc.Save(f);
+        Console.WriteLine($"captura completa: {path} ({width:0}x{height:0})");
     }
 
     private static void Render(Window w, string path)

@@ -76,6 +76,8 @@ public struct SharedBlock
 {
     public const uint Magic = 0x464D4353;  // "SCMF"
     public const string Name = @"Global\SoundComfort.Shared.v1";
+    /// <summary>Fallback used when the effect runs in a process without the global-object privilege (tests).</summary>
+    public const string LocalName = @"Local\SoundComfort.Shared.v1";
     public const int Size = 256;
 
     public uint MagicValue;

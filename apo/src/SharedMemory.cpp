@@ -55,13 +55,19 @@ bool SharedMemory::Open() {
         sa.lpSecurityDescriptor = sd;
     mapping_ = CreateFileMappingW(INVALID_HANDLE_VALUE, sd ? &sa : nullptr, PAGE_READWRITE, 0, sizeof(SharedBlock),
                                   kSharedName);
-    const bool created = mapping_ && GetLastError() != ERROR_ALREADY_EXISTS;
-    if (sd) LocalFree(sd);
+    bool created = mapping_ && GetLastError() != ERROR_ALREADY_EXISTS;
     if (!mapping_) {
-        // No privilege to create a global object: try to open one created by another instance.
+        // No privilege to create a global object: open one created by another instance,
+        // or fall back to this session (only happens outside the audio service).
         mapping_ = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, kSharedName);
-        if (!mapping_) return false;
+        if (!mapping_) {
+            mapping_ = CreateFileMappingW(INVALID_HANDLE_VALUE, sd ? &sa : nullptr, PAGE_READWRITE, 0,
+                                          sizeof(SharedBlock), kSharedNameLocal);
+            created = mapping_ && GetLastError() != ERROR_ALREADY_EXISTS;
+        }
     }
+    if (sd) LocalFree(sd);
+    if (!mapping_) return false;
     block_ = static_cast<SharedBlock*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SharedBlock)));
     if (!block_) {
         CloseHandle(mapping_);

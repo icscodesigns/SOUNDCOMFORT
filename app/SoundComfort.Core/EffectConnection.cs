@@ -65,7 +65,8 @@ public sealed unsafe class EffectConnection : IEffectConnection
         Close();
         try
         {
-            _file = MemoryMappedFile.OpenExisting(SharedBlock.Name, MemoryMappedFileRights.ReadWrite);
+            try { _file = MemoryMappedFile.OpenExisting(SharedBlock.Name, MemoryMappedFileRights.ReadWrite); }
+            catch (FileNotFoundException) { _file = MemoryMappedFile.OpenExisting(SharedBlock.LocalName, MemoryMappedFileRights.ReadWrite); }
             _view = _file.CreateViewAccessor(0, SharedBlock.Size, MemoryMappedFileAccess.ReadWrite);
             _view.SafeMemoryMappedViewHandle.AcquirePointer(ref _pointer);
             _pointer += _view.PointerOffset;

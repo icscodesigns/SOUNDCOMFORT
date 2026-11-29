@@ -75,6 +75,7 @@ internal sealed class MainWindow : Window
     private readonly ActionButton _devicesButton = new("Dispositivos", ButtonKind.Ghost, Theme.IconSettings);
 
     // Overlay (devices, welcome).
+    private readonly ScrollIndicator _scrollIndicator = new();
     private readonly Grid _overlay = new() { Visibility = Visibility.Collapsed, Background = Theme.Overlay };
     private readonly ContentControl _overlayContent = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
@@ -86,10 +87,12 @@ internal sealed class MainWindow : Window
 
         Title = "SoundComfort";
         Width = 1040;
-        Height = 780;
+        // Fits on small or scaled screens; the content scrolls if it does not fit.
+        Height = Math.Min(860, Math.Max(560, SystemParameters.WorkArea.Height - 24));
         MinWidth = 1040;
-        MinHeight = 780;
+        MinHeight = 520;
         ResizeMode = ResizeMode.CanMinimize;
+        SizeChanged += (_, _) => _scrollIndicator.InvalidateVisual();
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Theme.Background;
         FontFamily = Theme.Font;
@@ -137,7 +140,18 @@ internal sealed class MainWindow : Window
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(content, 1);
+        var scroller = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            Content = content,
+        };
+        scroller.ScrollChanged += (_, _) => _scrollIndicator.Update(scroller);
+        Grid.SetRow(scroller, 1);
+        _scrollIndicator.HorizontalAlignment = HorizontalAlignment.Right;
+        _scrollIndicator.Margin = new Thickness(0, 4, 4, 8);
+        Grid.SetRow(_scrollIndicator, 1);
 
         _banner.Margin = new Thickness(0, 0, 0, 16);
         Grid.SetColumnSpan(_banner, 3);
@@ -159,7 +173,8 @@ internal sealed class MainWindow : Window
         Grid.SetRow(right, 1);
         Grid.SetColumn(right, 2);
         content.Children.Add(right);
-        root.Children.Add(content);
+        root.Children.Add(scroller);
+        root.Children.Add(_scrollIndicator);
 
         _overlay.Children.Add(_overlayContent);
         Grid.SetRowSpan(_overlay, 2);
@@ -796,4 +811,29 @@ internal sealed class MainWindow : Window
     }
 
     public void StopTimer() => _timer.Stop();
+}
+
+/// <summary>Thin scroll position bar that only appears when the window is shorter than its content.</summary>
+internal sealed class ScrollIndicator : FrameworkElement
+{
+    private double _offset, _viewport, _extent;
+
+    public ScrollIndicator() { Width = 4; IsHitTestVisible = false; }
+
+    public void Update(ScrollViewer sv)
+    {
+        _offset = sv.VerticalOffset;
+        _viewport = sv.ViewportHeight;
+        _extent = sv.ExtentHeight;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (_extent <= _viewport + 1 || _extent <= 0) return;
+        double h = ActualHeight;
+        double thumb = Math.Max(30, h * _viewport / _extent);
+        double y = (h - thumb) * _offset / Math.Max(1, _extent - _viewport);
+        dc.DrawRoundedRectangle(Theme.TextFaint, null, new Rect(0, y, ActualWidth, thumb), 2, 2);
+    }
 }

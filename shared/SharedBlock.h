@@ -16,6 +16,9 @@ namespace sc {
 constexpr uint32_t kSharedMagic = 0x464D4353;  // "SCMF"
 constexpr uint32_t kSharedVersion = 1;
 constexpr wchar_t kSharedName[] = L"Global\\SoundComfort.Shared.v1";
+// Used only when the host process may not create global objects (tests run as a normal user).
+// The audio engine service always has that privilege, so the app looks for the global name first.
+constexpr wchar_t kSharedNameLocal[] = L"Local\\SoundComfort.Shared.v1";
 constexpr wchar_t kSettingsFile[] = L"SoundComfort\\settings.bin";  // under %ProgramData%
 
 #pragma pack(push, 4)
