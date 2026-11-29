@@ -53,7 +53,19 @@ public class ProfileTests
             Assert.Equal(s, s.Clamped());
             Assert.Equal(info.Id, s.Profile);
         }
-        Assert.Equal(5, Profiles.All.Count);
+        Assert.Equal(6, Profiles.All.Count);
+        Assert.Equal(Profiles.All.Count, Profiles.All.Select(p => p.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void VolumeCapProfileReachesTheEffect()
+    {
+        var cap = Profiles.Get(ProfileId.VolumeCap);
+        Assert.True(cap.CapMode);
+        Assert.False(Profiles.Get(ProfileId.CinemaBalanced).CapMode);
+        Assert.Equal(1u, SharedSettings.From(cap).CapMode);
+        Assert.Equal(64, System.Runtime.InteropServices.Marshal.SizeOf<SharedSettings>());
+        Assert.Equal("Techo de volumen", Profiles.Info(ProfileId.VolumeCap).Name);
     }
 
     [Fact]

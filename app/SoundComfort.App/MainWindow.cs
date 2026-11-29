@@ -492,7 +492,7 @@ internal sealed class MainWindow : Window
         _power.IsOn = s.Enabled;
         _dial.Level = _model.ComfortLevel;
         foreach (var (id, chip) in _chips) chip.IsSelected = id == s.Profile;
-        _profileDescription.Text = Profiles.All[(int)s.Profile].Description + ". " + ProfileSummary(s);
+        _profileDescription.Text = Profiles.Info(s.Profile).Description + ". " + ProfileSummary(s);
         _intensity.Value = s.Intensity;
         _compression.Value = s.Compression;
         _dialog.Value = s.Dialog;
@@ -506,8 +506,12 @@ internal sealed class MainWindow : Window
         _volumeValue.Text = $"{Math.Round(_model.VolumePercent)}\u00A0%";
         _ceilingValue.Text = $"{s.CeilingDb:0.0}\u00A0dB".Replace("-", "−");
         _outMeter.Target = s.TargetLufs;
-        Help(Setting.Comfort).Text = SettingHelp.Full(Setting.Comfort, _model.ComfortLevel) + "\nEl punto blanco del dial indica cómo suena ahora.";
-        Help(Setting.Intensity).Text = SettingHelp.Full(Setting.Intensity, s.Intensity);
+        Help(Setting.Comfort).Text = s.CapMode
+            ? $"Ahora: nada sonará más fuerte que el nivel {_model.ComfortLevel:0.#}.\nMás: techo más alto · Menos: techo más bajo"
+            : SettingHelp.Full(Setting.Comfort, _model.ComfortLevel) + "\nEl punto blanco del dial indica cómo suena ahora.";
+        Help(Setting.Intensity).Text = s.CapMode
+            ? $"Ahora: los pasajes bajos suben hasta {15 * s.Intensity:0}\u00A0dB, nunca por encima del techo.\nMás: diálogos bajos más audibles · Menos: sonido más natural"
+            : SettingHelp.Full(Setting.Intensity, s.Intensity);
         Help(Setting.Compression).Text = SettingHelp.Full(Setting.Compression, s.Compression);
         Help(Setting.Dialog).Text = SettingHelp.Full(Setting.Dialog, s.Dialog);
         Help(Setting.Volume).Text = SettingHelp.Full(Setting.Volume, _model.VolumePercent);
@@ -517,8 +521,10 @@ internal sealed class MainWindow : Window
     }
 
     /// <summary>What a profile actually sets, so the user sees what choosing it changes.</summary>
-    private static string ProfileSummary(AudioSettings s) =>
-        $"Fija nivel {Scales.LufsToComfort(s.TargetLufs):0.#}, intensidad {Scales.Percent(s.Intensity)}, " +
+    private static string ProfileSummary(AudioSettings s) => s.CapMode
+        ? $"Techo en nivel {Scales.LufsToComfort(s.TargetLufs):0.#}: lo que lo supere se baja al momento; " +
+          $"lo más bajo sube como mucho {15 * s.Intensity:0} dB (intensidad). Si mueves un ajuste pasa a Personalizado, con el techo activo."
+        : $"Fija nivel {Scales.LufsToComfort(s.TargetLufs):0.#}, intensidad {Scales.Percent(s.Intensity)}, " +
         $"compresión {Scales.CompressionWord(s.Compression).ToLowerInvariant()} y diálogos {Scales.Percent(s.Dialog)}. " +
         "Si mueves un ajuste pasa a Personalizado.";
 

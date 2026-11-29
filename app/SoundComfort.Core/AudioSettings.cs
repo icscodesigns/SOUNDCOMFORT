@@ -9,6 +9,7 @@ public enum ProfileId
     NightLowVolume = 2,
     Music = 3,
     Custom = 4,
+    VolumeCap = 5,
 }
 
 /// <summary>Processing settings sent to the audio effect. Mirrors sc::Params in the C++ engine.</summary>
@@ -24,6 +25,8 @@ public sealed record AudioSettings
     public float OutputGainDb { get; init; } = 0f;
     public float BypassGainDb { get; init; } = 0f;
     public ProfileId Profile { get; init; } = ProfileId.CinemaBalanced;
+    /// <summary>Volume cap: the comfort level is a ceiling that loud sounds may not exceed.</summary>
+    public bool CapMode { get; init; }
 
     /// <summary>Returns a copy with every value inside the range the engine accepts.</summary>
     public AudioSettings Clamped() => this with
@@ -45,12 +48,15 @@ public static class Profiles
 {
     public sealed record ProfileInfo(ProfileId Id, string Name, string Description, string Icon);
 
+    public static ProfileInfo Info(ProfileId id) => All.FirstOrDefault(p => p.Id == id) ?? All[0];
+
     public static IReadOnlyList<ProfileInfo> All { get; } = new[]
     {
         new ProfileInfo(ProfileId.CinemaBalanced, "Cine equilibrado", "Diálogos claros y acción contenida", ""),
         new ProfileInfo(ProfileId.ClearDialogue, "Diálogos claros", "Máxima inteligibilidad de la voz", ""),
         new ProfileInfo(ProfileId.NightLowVolume, "Volumen bajo nocturno", "Compresión intensa para escuchar bajito", ""),
         new ProfileInfo(ProfileId.Music, "Música", "Respeta la dinámica, sólo iguala volúmenes", ""),
+        new ProfileInfo(ProfileId.VolumeCap, "Techo de volumen", "Ningún sonido pasa de tu nivel; lo bajo conserva su tono", ""),
         new ProfileInfo(ProfileId.Custom, "Personalizado", "Tus propios ajustes", ""),
     };
 
@@ -59,6 +65,7 @@ public static class Profiles
     {
         ProfileId.ClearDialogue => new AudioSettings { TargetLufs = -20, Intensity = 0.8f, Compression = 0.45f, Dialog = 0.9f, CeilingDb = -1, Profile = id },
         ProfileId.NightLowVolume => new AudioSettings { TargetLufs = -26, Intensity = 1.0f, Compression = 0.9f, Dialog = 0.7f, CeilingDb = -3, Profile = id },
+        ProfileId.VolumeCap => new AudioSettings { TargetLufs = -20, Intensity = 0.4f, Compression = 0.6f, Dialog = 0.5f, CeilingDb = -1, CapMode = true, Profile = id },
         ProfileId.Music => new AudioSettings { TargetLufs = -18, Intensity = 0.4f, Compression = 0.1f, Dialog = 0.0f, CeilingDb = -1, Profile = id },
         _ => new AudioSettings { TargetLufs = -20, Intensity = 0.7f, Compression = 0.5f, Dialog = 0.5f, CeilingDb = -1, Profile = id },
     };

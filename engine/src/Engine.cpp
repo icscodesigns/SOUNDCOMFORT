@@ -40,6 +40,12 @@ Params profileParams(Profile p) {
         case Profile::Music:
             q.targetLufs = -18; q.intensity = 0.4f; q.compression = 0.1f; q.dialog = 0.0f; q.ceilingDb = -1;
             break;
+        case Profile::VolumeCap:
+            // Maximum level: nothing louder than the comfort level, quiet parts keep their dynamics
+            // (only lifted up to ~6 dB so that soft dialogue is not lost).
+            q.targetLufs = -20; q.intensity = 0.4f; q.compression = 0.6f; q.dialog = 0.5f; q.ceilingDb = -1;
+            q.capMode = true;
+            break;
         case Profile::CinemaBalanced:
         case Profile::Custom:
         default:
@@ -138,6 +144,10 @@ void Engine::updateLeveler() {
     const double shortL = inMeter_.shortTermLufs();
     const double momL = inMeter_.momentaryLufs();
     if (shortL < -65.0 && momL < -65.0) return;  // silence: hold the current gain
+    if (params_.capMode) {
+        updateCap(shortL, momL);
+        return;
+    }
 
     // Dialogue counts as present during short gaps between words too (the detector dips
     // between syllables); otherwise the reference falls back to the 3 s loudness, which
@@ -163,6 +173,26 @@ void Engine::updateLeveler() {
     // Pause protection: never raise the gain in a gap between sounds (unless someone speaks).
     const bool pause = momL < -62.0 || (!voiceNow && momL < shortL - 12.0);
     if (pause && g > levelerTargetDb_) g = levelerTargetDb_;
+    levelerTargetDb_ = g;
+}
+
+// Volume cap: the comfort level is a ceiling, not a target. Anything whose 400 ms loudness
+// goes over it is pulled down quickly; everything below keeps its natural dynamics, except
+// for a limited lift (intensity) of very quiet passages towards 4 LU under the ceiling.
+void Engine::updateCap(double shortL, double momL) {
+    const double cap = params_.targetLufs;
+    const double loud = std::max(shortL, momL);
+    double g = 0.0;
+    if (loud > cap) {
+        g = std::max(-30.0, cap - loud);
+    } else {
+        const double maxLift = 15.0 * params_.intensity;
+        const double lift = std::clamp(0.6 * ((cap - 4.0) - shortL), 0.0, maxLift);
+        // The lift may never push the loudest recent sound over the ceiling.
+        g = std::min(lift, cap - loud);
+        const bool pause = momL < -62.0 || momL < shortL - 12.0;
+        if (pause && g > levelerTargetDb_) g = std::min(levelerTargetDb_, cap - loud);
+    }
     levelerTargetDb_ = g;
 }
 
@@ -283,8 +313,13 @@ void Engine::processChunk(float* x, int n) {
     const bool down = diff < 0;
     // Recover faster when dialogue is present so that speech after an action scene comes back quickly.
     const bool voice = dialogueRecent();
-    const double tau = down ? 0.6 : (voice ? 0.5 : 1.5);
-    const double maxRate = down ? 15.0 : (voice ? 12.0 : 7.0);  // dB per second
+    double tau = down ? 0.6 : (voice ? 0.5 : 1.5);
+    double maxRate = down ? 15.0 : (voice ? 12.0 : 7.0);  // dB per second
+    if (params_.capMode) {
+        // A ceiling must react fast to loud scenes and come back slowly afterwards.
+        tau = down ? 0.08 : 1.5;
+        maxRate = down ? 60.0 : 6.0;
+    }
     double step = diff * (1.0 - std::exp(-dt / tau));
     step = std::clamp(step, -maxRate * dt, maxRate * dt);
     const float g0 = dbToLin(static_cast<float>(levelerGainDb_));

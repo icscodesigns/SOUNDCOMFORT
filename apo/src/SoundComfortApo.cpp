@@ -232,6 +232,7 @@ Params SoundComfortApo::ParamsFromShared(const SharedSettings& s) {
     p.ceilingDb = s.ceilingDb;
     p.outputGainDb = s.outputGainDb;
     p.bypassGainDb = s.bypassGainDb;
+    p.capMode = s.capMode == 1;
     return p;
 }
 

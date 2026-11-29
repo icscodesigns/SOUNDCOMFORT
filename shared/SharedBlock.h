@@ -33,7 +33,8 @@ struct SharedSettings {          // 64 bytes
     float outputGainDb;
     uint32_t profile;
     float bypassGainDb;          // A/B: gain on the original when disabled
-    uint32_t reserved[6];
+    uint32_t capMode;            // 1 = volume cap (comfort level is a ceiling)
+    uint32_t reserved[5];
 };
 
 struct SharedMeters {            // 128 bytes

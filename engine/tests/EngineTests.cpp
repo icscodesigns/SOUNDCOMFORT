@@ -474,6 +474,41 @@ TEST(very_quiet_content_still_reaches_target) {
     CHECK(std::abs(out - (-20.0)) < 3.0, "very quiet content reaches %.1f LUFS (target -20)", out);
 }
 
+// "Techo de volumen" profile: the comfort level is a ceiling. Loud action is held at or under
+// it, while quiet dialogue keeps its own level (only a small lift, never up to the ceiling).
+TEST(volume_cap_limits_loud_scenes_and_keeps_quiet_ones) {
+    const int fs = 48000, ch = 2;
+    auto talk1 = monoToChannels(speechMono(fs, 10, 21), ch, true);
+    scaleToLufs(talk1, fs, ch, -34);
+    auto action = monoToChannels(explosionMono(fs, 10, 22), ch, false);
+    scaleToLufs(action, fs, ch, -10);
+    auto talk2 = monoToChannels(speechMono(fs, 10, 23), ch, true);
+    scaleToLufs(talk2, fs, ch, -34);
+    std::vector<float> x = talk1;
+    x.insert(x.end(), action.begin(), action.end());
+    x.insert(x.end(), talk2.begin(), talk2.end());
+    Engine e;
+    e.prepare(fs, ch, 480);
+    e.setParams(profileParams(Profile::VolumeCap));
+    CHECK(e.params().capMode, "profile enables the cap");
+    runEngine(e, x);
+    const size_t lat = e.latencyFrames();
+    const double d1 = measureLufs(slice(x, ch, fs * 4 + lat, fs * 6), fs, ch);
+    const double act = measureLufs(slice(x, ch, fs * 11 + lat, fs * 9), fs, ch);
+    const double d2 = measureLufs(slice(x, ch, fs * 24 + lat, fs * 6), fs, ch);
+    // Loudest 400 ms window of the action after the first half second.
+    double worst = -200;
+    for (size_t s = fs * 10 + fs / 2 + lat; s + fs * 4 / 10 < fs * 20 + lat; s += fs / 10)
+        worst = std::max(worst, measureLufs(slice(x, ch, s, fs * 4 / 10), fs, ch));
+    std::printf("    dialogue -34 -> %.1f, action -10 -> %.1f (loudest 400 ms %.1f), dialogue -34 -> %.1f LUFS\n", d1,
+                act, worst, d2);
+    CHECK(act <= -19.0, "action over the ceiling: %.1f LUFS", act);
+    CHECK(worst <= -17.0, "a 400 ms burst reached %.1f LUFS (ceiling -20)", worst);
+    CHECK(d1 > -34.5 && d1 < -26.0, "quiet dialogue kept natural: %.1f LUFS", d1);
+    CHECK(d2 > -34.5 && d2 < -26.0, "dialogue after the action recovers to %.1f LUFS", d2);
+    CHECK(truePeakDb(x, ch) <= -0.5, "true peak over the ceiling");
+}
+
 // ---------------------------------------------------------------------------
 // Performance
 

@@ -63,7 +63,7 @@ internal sealed class TrayIcon : IDisposable
         _enabled.Checked = s.Enabled;
         foreach (ToolStripMenuItem item in _profiles.DropDownItems)
             item.Checked = item.Tag is ProfileId id && id == s.Profile;
-        var name = Profiles.All[(int)s.Profile].Name;
+        var name = Profiles.Info(s.Profile).Name;
         var text = s.Enabled ? $"SoundComfort · {name} · nivel {Scales.LufsToComfort(s.TargetLufs):0.#}" : "SoundComfort · desactivado";
         _icon.Text = text.Length > 63 ? text[..63] : text;
     }

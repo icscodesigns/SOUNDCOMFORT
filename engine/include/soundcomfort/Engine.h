@@ -24,9 +24,10 @@ struct Params {
     float ceilingDb = -1.0f;      // -6 .. -1 dBTP
     float outputGainDb = 0.0f;    // master output (-60 .. +6 dB)
     float bypassGainDb = 0.0f;    // gain on the original when bypassed (A/B at equal loudness)
+    bool capMode = false;         // volume cap: only cut what exceeds targetLufs (+ small lift, see intensity)
 };
 
-enum class Profile : int { CinemaBalanced = 0, ClearDialogue = 1, NightLowVolume = 2, Music = 3, Custom = 4 };
+enum class Profile : int { CinemaBalanced = 0, ClearDialogue = 1, NightLowVolume = 2, Music = 3, Custom = 4, VolumeCap = 5 };
 
 // Preset values shared by the engine tools and the control app.
 Params profileParams(Profile p);
@@ -68,6 +69,7 @@ public:
 private:
     void processChunk(float* x, int frames);
     void updateLeveler();
+    void updateCap(double shortL, double momL);
     bool dialogueRecent() const;
     void updateCompressorSettings();
     void updateDialogFilters(float voice);
