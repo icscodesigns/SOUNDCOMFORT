@@ -14,6 +14,12 @@ namespace sc {
 extern volatile LONG g_objects;
 
 namespace {
+// The engine asks for dozens of interfaces per instance and creates instances on every
+// stream start: only the first queries of each process are logged.
+bool ShouldLogQuery() {
+    static volatile LONG count = 0;
+    return InterlockedIncrement(&count) <= 150;
+}
 const GUID kFloatSubtype = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 }
 
@@ -45,10 +51,10 @@ HRESULT SoundComfortApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
     else if (riid == __uuidof(IAudioSystemEffects))
         *ppv = static_cast<IAudioSystemEffects*>(this);
     else {
-        ApoLog("QueryInterface %s -> E_NOINTERFACE", a);
+        if (ShouldLogQuery()) ApoLog("QueryInterface %s -> E_NOINTERFACE", a);
         return E_NOINTERFACE;
     }
-    ApoLog("QueryInterface %s -> OK", a);
+    if (ShouldLogQuery()) ApoLog("QueryInterface %s -> OK", a);
     static_cast<IUnknown*>(*ppv)->AddRef();
     return S_OK;
 }
@@ -297,12 +303,10 @@ STDMETHODIMP_(void) SoundComfortApo::APOProcess(UINT32 numIn, APO_CONNECTION_PRO
 }
 
 STDMETHODIMP_(UINT32) SoundComfortApo::CalcInputFrames(UINT32 outputFrames) {
-    ApoLog("CalcInputFrames %u", outputFrames);
     return outputFrames;
 }
 
 STDMETHODIMP_(UINT32) SoundComfortApo::CalcOutputFrames(UINT32 inputFrames) {
-    ApoLog("CalcOutputFrames %u", inputFrames);
     return inputFrames;
 }
 
