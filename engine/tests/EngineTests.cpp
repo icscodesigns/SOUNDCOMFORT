@@ -509,6 +509,30 @@ TEST(volume_cap_limits_loud_scenes_and_keeps_quiet_ones) {
     CHECK(truePeakDb(x, ch) <= -0.5, "true peak over the ceiling");
 }
 
+// From a real log: a quiet scene lifted by +25 dB followed by a sudden loud hit came out at
+// -9 LUFS (400 ms). The burst ceiling must hold such hits near the comfort level.
+TEST(sudden_hit_after_quiet_scene_is_held_down) {
+    const int fs = 48000, ch = 2;
+    auto quiet = monoToChannels(speechMono(fs, 15, 31, true), ch, true);
+    scaleToLufs(quiet, fs, ch, -46);
+    auto hit = monoToChannels(explosionMono(fs, 3, 32), ch, false);
+    scaleToLufs(hit, fs, ch, -18);
+    std::vector<float> x = quiet;
+    x.insert(x.end(), hit.begin(), hit.end());
+    Engine e;
+    e.prepare(fs, ch, 480);
+    e.setParams(profileParams(Profile::CinemaBalanced));
+    runEngine(e, x);
+    const size_t lat = e.latencyFrames();
+    const double before = measureLufs(slice(x, ch, fs * 10 + lat, fs * 5), fs, ch);
+    double worst = -200;
+    for (size_t s = fs * 15 + fs / 2 + lat; s + fs * 4 / 10 < x.size() / ch; s += fs / 10)
+        worst = std::max(worst, measureLufs(slice(x, ch, s, fs * 4 / 10), fs, ch));
+    std::printf("    quiet scene -> %.1f LUFS, loudest 400 ms of the hit after 0.5 s: %.1f LUFS\n", before, worst);
+    CHECK(before > -24.0, "quiet scene lifted to %.1f LUFS", before);
+    CHECK(worst < -13.0, "hit came out at %.1f LUFS (target -20)", worst);
+}
+
 // ---------------------------------------------------------------------------
 // Performance
 

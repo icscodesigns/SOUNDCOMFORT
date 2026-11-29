@@ -87,6 +87,10 @@ private:
 
     // Leveler (slow AGC).
     double levelerTargetDb_ = 0, levelerGainDb_ = 0;
+    double compAvgDb_ = 0;         // average compressor reduction (make-up gain)
+    float compStepMinDb_ = 0;      // strongest compressor reduction in the current 100 ms step
+    bool burstActive_ = false;
+    double fastPower_ = 0;         // 30 ms input power for the burst guard     // the burst ceiling is holding the gain down
     double voicePower_ = 0;        // running power of voiced 100 ms steps
     double secondsSinceVoice_ = 1e9;
     bool voiceStep_ = false;       // last 100 ms step judged as dialogue

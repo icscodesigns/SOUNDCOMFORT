@@ -6,16 +6,26 @@ public enum Setting { Comfort, Intensity, Compression, Dialog, Volume, PeakProte
 
 public static class SettingHelp
 {
-    /// <summary>What raising and lowering the setting does, always the same.</summary>
+    /// <summary>
+    /// What you get by moving the control one way or the other, in everyday words.
+    /// For the switch, "More" is switched on and "Less" switched off.
+    /// </summary>
     public static (string More, string Less) Range(Setting s) => s switch
     {
-        Setting.Comfort => ("Más alto: todo suena más fuerte", "Más bajo: todo suena más suave"),
-        Setting.Intensity => ("Más: corrige antes y con más fuerza", "Menos: cambios más lentos y naturales"),
-        Setting.Compression => ("Más: susurros y explosiones más parecidos", "Menos: conserva la dinámica original"),
-        Setting.Dialog => ("Más: voces más presentes", "Menos: sonido más neutro"),
-        Setting.Volume => ("Más: más volumen", "Menos: más bajo sin tocar Windows"),
-        Setting.PeakProtection => ("Activada: ningún golpe supera el techo", "Desactivada: los picos pasan tal cual"),
-        Setting.Ceiling => ("Más alto: picos con más pegada", "Más bajo: picos más suaves, más seguro"),
+        Setting.Comfort => ("Si lo subes: todo se oye más fuerte, útil con ruido alrededor o altavoces pequeños",
+                            "Si lo bajas: todo se oye más suave, para ver algo de noche sin molestar"),
+        Setting.Intensity => ("Si lo subes: el volumen se mantiene igual entre escenas y no tendrás que tocar el mando",
+                              "Si lo bajas: se respetan más las subidas y bajadas de la película, suena más natural"),
+        Setting.Compression => ("Si lo subes: las explosiones no te sobresaltan y los susurros se entienden, ideal a volumen bajo",
+                                "Si lo bajas: los golpes y la música conservan toda su fuerza, como en el cine"),
+        Setting.Dialog => ("Si lo subes: las voces se entienden mejor por encima de la música y los efectos",
+                           "Si lo bajas: las voces quedan como en el original, mejor para escuchar música"),
+        Setting.Volume => ("Si lo subes: más volumen final",
+                           "Si lo bajas: bajas el volumen sin tocar el de Windows"),
+        Setting.PeakProtection => ("Activada: ningún golpe repentino te sobresalta ni hace crujir los altavoces",
+                                   "Desactivada: los golpes suenan tal como vienen"),
+        Setting.Ceiling => ("Si lo subes: los golpes fuertes conservan más impacto",
+                            "Si lo bajas: los golpes fuertes suenan más contenidos, más seguro para oídos y altavoces"),
         _ => ("", ""),
     };
 
@@ -69,10 +79,10 @@ public static class SettingHelp
         _ => "",
     };
 
-    /// <summary>Two-line text shown under a control.</summary>
+    /// <summary>Text shown under a control: what each direction achieves, then where it is now.</summary>
     public static string Full(Setting s, float value)
     {
         var (more, less) = Range(s);
-        return $"{Now(s, value)}\n{more} · {less}";
+        return $"{more}.\n{less}.\n{Now(s, value)}";
     }
 }

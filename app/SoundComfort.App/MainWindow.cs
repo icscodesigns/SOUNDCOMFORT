@@ -448,10 +448,10 @@ internal sealed class MainWindow : Window
     private UIElement BuildAdjustCard()
     {
         var grid = new UniformGrid { Columns = 2 };
-        grid.Children.Add(SliderBlock("Intensidad", "Cuánto iguala los cambios de volumen", _intensity, _intensityValue, Help(Setting.Intensity), new Thickness(0, 0, 14, 12)));
-        grid.Children.Add(SliderBlock("Compresión", "Acerca lo suave y lo fuerte", _compression, _compressionValue, Help(Setting.Compression), new Thickness(14, 0, 0, 12)));
-        grid.Children.Add(SliderBlock("Prioridad de diálogos", "Da presencia a las voces", _dialog, _dialogValue, Help(Setting.Dialog), new Thickness(0, 0, 14, 0)));
-        grid.Children.Add(SliderBlock("Volumen de salida", "Volumen final de SoundComfort", _volume, _volumeValue, Help(Setting.Volume), new Thickness(14, 0, 0, 0)));
+        grid.Children.Add(SliderBlock("Intensidad", "Para que el volumen no cambie entre escenas", _intensity, _intensityValue, Help(Setting.Intensity), new Thickness(0, 0, 14, 12)));
+        grid.Children.Add(SliderBlock("Compresión", "Para que las explosiones no sobresalten y los susurros se oigan", _compression, _compressionValue, Help(Setting.Compression), new Thickness(14, 0, 0, 12)));
+        grid.Children.Add(SliderBlock("Prioridad de diálogos", "Para entender mejor las voces", _dialog, _dialogValue, Help(Setting.Dialog), new Thickness(0, 0, 14, 0)));
+        grid.Children.Add(SliderBlock("Volumen de salida", "Para bajar el volumen sin tocar el de Windows", _volume, _volumeValue, Help(Setting.Volume), new Thickness(14, 0, 0, 0)));
 
         // Third row: peak protection switch and its ceiling, laid out like the sliders above.
         // The switch sits where the sliders are, so the explanations line up across the row.
@@ -461,7 +461,7 @@ internal sealed class MainWindow : Window
         _peaks.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(new StackPanel { Margin = new Thickness(0, 12, 14, 0), Children = { peakHead, peakRow, Help(Setting.PeakProtection) } });
         _ceiling.ToolTip = "Techo: nivel máximo de los picos";
-        grid.Children.Add(SliderBlock("Techo de picos", "Nivel máximo de los picos", _ceiling, _ceilingValue, Help(Setting.Ceiling), new Thickness(14, 12, 0, 0)));
+        grid.Children.Add(SliderBlock("Techo de picos", "Hasta dónde pueden llegar los golpes fuertes", _ceiling, _ceilingValue, Help(Setting.Ceiling), new Thickness(14, 12, 0, 0)));
         return Theme.CardBox(Theme.Column(Theme.Heading("Ajustes finos"), grid), new Thickness(20, 18, 20, 18));
     }
 
@@ -581,16 +581,16 @@ internal sealed class MainWindow : Window
         _ceilingValue.Text = $"{s.CeilingDb:0.0}\u00A0dB".Replace("-", "−");
         _outMeter.Target = s.TargetLufs;
         Help(Setting.Comfort).Text = s.CapMode
-            ? $"Ahora: nada sonará más fuerte que el nivel {_model.ComfortLevel:0.#}.\nMás: techo más alto · Menos: techo más bajo"
+            ? $"Si lo subes: permites sonidos más fuertes.\nSi lo bajas: nada sonará más fuerte que este nivel, aunque haya explosiones.\nAhora: techo en el nivel {_model.ComfortLevel:0.#}."
             : SettingHelp.Full(Setting.Comfort, _model.ComfortLevel) + "\nEl punto blanco del dial indica cómo suena ahora.";
         Help(Setting.Intensity).Text = s.CapMode
-            ? $"Ahora: los pasajes bajos suben hasta {15 * s.Intensity:0}\u00A0dB, nunca por encima del techo.\nMás: diálogos bajos más audibles · Menos: sonido más natural"
+            ? $"Si lo subes: los diálogos y pasajes bajos se oyen mejor (nunca por encima del techo).\nSi lo bajas: lo bajo se queda como en el original.\nAhora: lo bajo sube como mucho {15 * s.Intensity:0}\u00A0dB."
             : SettingHelp.Full(Setting.Intensity, s.Intensity);
         Help(Setting.Compression).Text = SettingHelp.Full(Setting.Compression, s.Compression);
         Help(Setting.Dialog).Text = SettingHelp.Full(Setting.Dialog, s.Dialog);
         Help(Setting.Volume).Text = SettingHelp.Full(Setting.Volume, _model.VolumePercent);
         Help(Setting.PeakProtection).Text = SettingHelp.Full(Setting.PeakProtection, s.PeakProtection ? 1 : 0);
-        Help(Setting.Ceiling).Text = s.PeakProtection ? SettingHelp.Full(Setting.Ceiling, s.CeilingDb) : "Solo se aplica con la protección de picos activada.";
+        Help(Setting.Ceiling).Text = s.PeakProtection ? SettingHelp.Full(Setting.Ceiling, s.CeilingDb) : "Solo funciona con la protección de picos activada.\nActívala para poder ajustarlo.";
         _syncing = false;
     }
 

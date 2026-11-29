@@ -85,6 +85,10 @@ void Engine::reset() {
     midPresence_.c = BiquadCoeffs{};
     midPresence_.reset();
     levelerTargetDb_ = levelerGainDb_ = 0;
+    compAvgDb_ = 0;
+    fastPower_ = 0;
+    compStepMinDb_ = 0;
+    burstActive_ = false;
     voicePower_ = 0;
     secondsSinceVoice_ = 1e9;
     voiceStep_ = false;
@@ -172,7 +176,19 @@ void Engine::updateLeveler() {
     double g = std::clamp(k * (params_.targetLufs - measured), -maxDown, maxUp);
     // Pause protection: never raise the gain in a gap between sounds (unless someone speaks).
     const bool pause = momL < -62.0 || (!voiceNow && momL < shortL - 12.0);
+
+    // Make-up for the compressor: it shrinks loud moments inside a scene, which leaves the
+    // scene as a whole a few dB under the comfort level (a real log showed -22/-23 LUFS with
+    // "too quiet" marks while the compressor averaged -2 dB). Give most of it back.
+    g -= 0.8 * compAvgDb_;
     if (pause && g > levelerTargetDb_) g = levelerTargetDb_;
+
+    // Burst ceiling: a sudden loud sound in a quiet, strongly lifted scene must not come out
+    // far above the comfort level (the same log showed 400 ms bursts at -9/-12 LUFS).
+    const double margin = 8.0 - 5.0 * params_.intensity;
+    const double burstLimit = params_.targetLufs + margin - momL;
+    burstActive_ = g > burstLimit;
+    if (burstActive_) g = burstLimit;
     levelerTargetDb_ = g;
 }
 
@@ -265,7 +281,12 @@ void Engine::processChunk(float* x, int n) {
 
     // 1. Analysis of the original signal.
     float inPeak = 0;
-    for (size_t k = 0; k < count; ++k) inPeak = std::max(inPeak, std::abs(x[k]));
+    double chunkPower = 0;
+    for (size_t k = 0; k < count; ++k) {
+        inPeak = std::max(inPeak, std::abs(x[k]));
+        chunkPower += static_cast<double>(x[k]) * x[k];
+    }
+    chunkPower /= static_cast<double>(count) / ch;  // sum over channels, like the loudness meter
     for (int i = 0; i < n; ++i) {
         const float* f = x + static_cast<size_t>(i) * ch;
         float mono;
@@ -304,7 +325,28 @@ void Engine::processChunk(float* x, int n) {
         } else {
             secondsSinceVoice_ += 0.1;
         }
+        // Average compressor reduction over ~3 s (dB, <= 0), used as make-up gain by the leveler.
+        compAvgDb_ += (std::min(0.0f, compStepMinDb_) - compAvgDb_) * 0.033;
+        compStepMinDb_ = 0.0f;
         updateLeveler();
+    }
+
+    // Fast burst guard (every 10 ms): the 400 ms meter needs up to half a second to see a
+    // sudden hit, which a strongly lifted quiet scene then plays 10-15 dB too loud (seen in a
+    // real log). A 30 ms envelope pulls the gain down at once when that happens.
+    {
+        const double a = std::exp(-(n / sampleRate_) / (chunkPower > fastPower_ ? 0.01 : 0.3));
+        fastPower_ = a * fastPower_ + (1 - a) * chunkPower;
+        const double fastL = LoudnessMeter::powerToLufs(fastPower_);
+        const double allowed = params_.targetLufs + (params_.capMode ? 7.0 : 11.0 - 5.0 * params_.intensity);
+        if (params_.enabled && fastL > -50.0 && fastL + levelerGainDb_ > allowed &&
+            (params_.capMode || levelerGainDb_ > 0.0)) {
+            // Outside the volume cap it only takes back the lift of a quiet scene: loud scenes
+            // keep being handled by the slow leveler, compressor and limiter.
+            const double g = params_.capMode ? allowed - fastL : std::max(0.0, allowed - fastL);
+            if (g < levelerTargetDb_) levelerTargetDb_ = g;
+            burstActive_ = true;
+        }
     }
 
     // 2. Leveler: smooth the gain in dB and ramp it linearly over the chunk.
@@ -315,10 +357,10 @@ void Engine::processChunk(float* x, int n) {
     const bool voice = dialogueRecent();
     double tau = down ? 0.6 : (voice ? 0.5 : 1.5);
     double maxRate = down ? 15.0 : (voice ? 12.0 : 7.0);  // dB per second
-    if (params_.capMode) {
+    if (params_.capMode || (down && burstActive_)) {
         // A ceiling must react fast to loud scenes and come back slowly afterwards.
-        tau = down ? 0.08 : 1.5;
-        maxRate = down ? 60.0 : 6.0;
+        tau = down ? (burstActive_ ? 0.02 : 0.08) : 1.5;
+        maxRate = down ? (burstActive_ ? 200.0 : 60.0) : 6.0;
     }
     double step = diff * (1.0 - std::exp(-dt / tau));
     step = std::clamp(step, -maxRate * dt, maxRate * dt);
@@ -333,6 +375,7 @@ void Engine::processChunk(float* x, int n) {
 
     // 3. Dynamics, 4. dialogue.
     comp_.process(x, n);
+    compStepMinDb_ = std::min(compStepMinDb_, comp_.lastReductionDb());
     updateDialogFilters(vad_.probability());
     applyDialog(x, n);
 
