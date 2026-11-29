@@ -82,6 +82,7 @@ void Engine::reset() {
     voicePower_ = 0;
     secondsSinceVoice_ = 1e9;
     voiceStep_ = false;
+    rejectedVoiceSteps_ = 0;
     dialogVoice_ = 0;
     presenceDb_ = lowDuckDb_ = centerDb_ = 0;
     outGain_ = dbToLin(params_.outputGainDb);
@@ -126,25 +127,37 @@ void Engine::updateCompressorSettings() {
     compressorDirty_ = false;
 }
 
+bool Engine::dialogueRecent() const {
+    if (voiceStep_) return true;
+    if (voicePower_ <= 0 || secondsSinceVoice_ > 1.5) return false;
+    // A loud sound right after speech is not dialogue.
+    return inMeter_.momentaryLufs() < LoudnessMeter::powerToLufs(voicePower_) + 6.0;
+}
+
 void Engine::updateLeveler() {
     const double shortL = inMeter_.shortTermLufs();
     const double momL = inMeter_.momentaryLufs();
     if (shortL < -55.0 && momL < -55.0) return;  // silence: hold the current gain
 
-    const bool voiceNow = voiceStep_;
+    // Dialogue counts as present during short gaps between words too (the detector dips
+    // between syllables); otherwise the reference falls back to the 3 s loudness, which
+    // still remembers the previous loud scene and pulls the voice down again.
+    const bool voiceNow = dialogueRecent();
     // Without dialogue: follow the 3 s loudness, reacting faster to sudden loud scenes.
     double measured = std::max(shortL, momL - 4.0);
     if (params_.dialog > 0 && voiceNow && voicePower_ > 0) {
         // With dialogue: anchor on the dialogue loudness only, so that explosions just
         // before a line of dialogue do not keep the voice quiet afterwards.
-        const double w = 0.5 + 0.5 * params_.dialog;
+        // Right after a loud scene the 3 s loudness is still high: then trust the voice alone.
+        const double voiceL = LoudnessMeter::powerToLufs(voicePower_);
+        const double w = shortL > voiceL + 10.0 ? 1.0 : 0.5 + 0.5 * params_.dialog;
         measured = (1 - w) * measured + w * LoudnessMeter::powerToLufs(voicePower_);
     }
     // Fraction of the loudness error that is corrected: 50 % at intensity 0, 100 % at 1.
     // Dialogue is always corrected strongly: it is the reference the user listens for.
-    double k = 0.5 + 0.5 * params_.intensity;
-    if (voiceNow) k = std::max(k, 0.75 + 0.25 * static_cast<double>(params_.dialog));
-    const double maxUp = 8.0 + 12.0 * params_.intensity, maxDown = 24.0;
+    double k = 0.75 + 0.25 * params_.intensity;
+    if (voiceNow) k = std::max(k, 0.9 + 0.1 * static_cast<double>(params_.dialog));
+    const double maxUp = 12.0 + 12.0 * params_.intensity, maxDown = 24.0;
     double g = std::clamp(k * (params_.targetLufs - measured), -maxDown, maxUp);
     // Pause protection: never raise the gain in a gap between sounds (unless someone speaks).
     const bool pause = momL < -50.0 || (!voiceNow && momL < shortL - 12.0);
@@ -236,10 +249,26 @@ void Engine::processChunk(float* x, int n) {
         const double voiceL = LoudnessMeter::powerToLufs(voicePower_);
         // A step only counts as dialogue if the detector says so and it is not far louder
         // than recent dialogue (an explosion under a line of dialogue is not the voice level).
-        voiceStep_ = vad_.active() && (voicePower_ <= 0 || stepL < voiceL + 8.0) && stepL > -60.0;
+        const bool vadOn = vad_.active() && stepL > -60.0;
+        voiceStep_ = vadOn && (voicePower_ <= 0 || stepL < voiceL + 8.0);
+        // Speech that stays far louder than the stored dialogue level for 0.8 s is a new
+        // scene (for example a whisper followed by normal dialogue): re-anchor on it.
+        rejectedVoiceSteps_ = (vadOn && !voiceStep_) ? rejectedVoiceSteps_ + 1 : 0;
+        if (rejectedVoiceSteps_ >= 8) {
+            voiceStep_ = true;
+            voicePower_ = 0;
+            rejectedVoiceSteps_ = 0;
+        }
         if (voiceStep_) {
-            const double a = onePoleCoef(10.0, 1.5);
-            voicePower_ = voicePower_ > 0 ? a * voicePower_ + (1 - a) * stepPower : stepPower;
+            // Smoothed in dB (not power) so that the dialogue level drops as fast as it rises:
+            // after a loud scene the voice reference must follow quiet speech within ~1 s.
+            // A voice that returns after a long pause starts from its own level.
+            if (voicePower_ <= 0 || secondsSinceVoice_ > 2.0) {
+                voicePower_ = stepPower;
+            } else {
+                const double a = onePoleCoef(10.0, 0.8);
+                voicePower_ = std::pow(10.0, (a * std::log10(voicePower_) + (1 - a) * std::log10(stepPower)));
+            }
             secondsSinceVoice_ = 0;
         } else {
             secondsSinceVoice_ += 0.1;
@@ -252,9 +281,9 @@ void Engine::processChunk(float* x, int n) {
     const double diff = levelerTargetDb_ - levelerGainDb_;
     const bool down = diff < 0;
     // Recover faster when dialogue is present so that speech after an action scene comes back quickly.
-    const bool voice = voiceStep_;
-    const double tau = down ? 0.6 : (voice ? 1.0 : 3.0);
-    const double maxRate = down ? 15.0 : (voice ? 8.0 : 3.0);  // dB per second
+    const bool voice = dialogueRecent();
+    const double tau = down ? 0.6 : (voice ? 0.5 : 2.0);
+    const double maxRate = down ? 15.0 : (voice ? 12.0 : 5.0);  // dB per second
     double step = diff * (1.0 - std::exp(-dt / tau));
     step = std::clamp(step, -maxRate * dt, maxRate * dt);
     const float g0 = dbToLin(static_cast<float>(levelerGainDb_));

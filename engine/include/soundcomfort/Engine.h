@@ -68,6 +68,7 @@ public:
 private:
     void processChunk(float* x, int frames);
     void updateLeveler();
+    bool dialogueRecent() const;
     void updateCompressorSettings();
     void updateDialogFilters(float voice);
     void applyDialog(float* x, int frames);
@@ -87,6 +88,7 @@ private:
     double voicePower_ = 0;        // running power of voiced 100 ms steps
     double secondsSinceVoice_ = 1e9;
     bool voiceStep_ = false;       // last 100 ms step judged as dialogue
+    int rejectedVoiceSteps_ = 0;   // consecutive speech steps far louder than the stored dialogue level
 
     // Dialogue enhancement.
     float dialogVoice_ = 0;        // smoothed voice probability used for EQ

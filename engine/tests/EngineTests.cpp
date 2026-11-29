@@ -429,10 +429,34 @@ TEST(film_scene_dialogue_and_action_converge) {
         dialogOut /= dialogN;
         std::printf("    ch=%d spread in %.1f LU -> out %.1f LU, dialogue at %.1f LUFS\n", ch, inMax - inMin,
                     outMax - outMin, dialogOut);
-        CHECK(outMax - outMin < 8.0, "ch=%d output spread %.1f LU", ch, outMax - outMin);
+        CHECK(outMax - outMin < 4.5, "ch=%d output spread %.1f LU", ch, outMax - outMin);
         CHECK(std::abs(dialogOut - (-20.0)) < 4.0, "ch=%d dialogue at %.1f LUFS", ch, dialogOut);
         CHECK(truePeakDb(a.samples, ch) <= -0.5, "ch=%d true peak over ceiling", ch);
     }
+}
+
+// Iván's case: a loud action scene followed by quiet dialogue. The voice must come back to
+// the comfort level within a few seconds instead of staying quiet for the whole scene.
+TEST(dialogue_after_action_recovers_quickly) {
+    const int fs = 48000, ch = 2;
+    auto action = monoToChannels(explosionMono(fs, 15, 3), ch, false);
+    scaleToLufs(action, fs, ch, -14);
+    auto talk = monoToChannels(speechMono(fs, 20, 5), ch, true);
+    scaleToLufs(talk, fs, ch, -36);
+    std::vector<float> x = action;
+    x.insert(x.end(), talk.begin(), talk.end());
+    Engine e;
+    e.prepare(fs, ch, 480);
+    e.setParams(profileParams(Profile::CinemaBalanced));
+    runEngine(e, x);
+    const size_t start = static_cast<size_t>(fs) * 15 + e.latencyFrames();
+    const double early = measureLufs(slice(x, ch, start + fs * 2, fs * 3), fs, ch);   // 2..5 s after
+    const double later = measureLufs(slice(x, ch, start + fs * 5, fs * 15), fs, ch);  // 5..20 s after
+    const double act = measureLufs(slice(x, ch, fs * 5, fs * 10), fs, ch);
+    std::printf("    action %.1f LUFS, dialogue 2-5 s %.1f LUFS, 5-20 s %.1f LUFS\n", act, early, later);
+    CHECK(early > -24.0, "dialogue still quiet 2-5 s after the action (%.1f LUFS)", early);
+    CHECK(std::abs(later - (-20.0)) < 2.0, "dialogue settles at %.1f LUFS (target -20)", later);
+    CHECK(std::abs(later - act) < 4.0, "action %.1f vs dialogue %.1f LUFS", act, later);
 }
 
 // ---------------------------------------------------------------------------
