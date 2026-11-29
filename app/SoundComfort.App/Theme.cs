@@ -9,30 +9,32 @@ namespace SoundComfort.App;
 
 internal static class Theme
 {
-    public static readonly Color BackgroundColor = Rgb(0x0E, 0x10, 0x15);
-    public static readonly Color AccentColor = Rgb(0x2E, 0xD3, 0xC6);
-    public static readonly Color Accent2Color = Rgb(0x7B, 0x61, 0xFF);
+    // Black, white and one green accent: large numbers and lists instead of boxes.
+    public static readonly Color BackgroundColor = Rgb(0x00, 0x00, 0x00);
+    public static readonly Color AccentColor = Rgb(0x3C, 0xDC, 0x8C);
+    public static readonly Color Accent2Color = AccentColor;
 
     public static readonly Brush Background = Freeze(new SolidColorBrush(BackgroundColor));
-    public static readonly Brush Card = Freeze(new SolidColorBrush(Rgb(0x17, 0x1A, 0x22)));
-    public static readonly Brush CardBorder = Freeze(new SolidColorBrush(Rgb(0x24, 0x28, 0x33)));
-    public static readonly Brush Raised = Freeze(new SolidColorBrush(Rgb(0x20, 0x24, 0x2E)));
-    public static readonly Brush RaisedHover = Freeze(new SolidColorBrush(Rgb(0x2A, 0x2F, 0x3B)));
-    public static readonly Brush RaisedPressed = Freeze(new SolidColorBrush(Rgb(0x33, 0x39, 0x47)));
-    public static readonly Brush Track = Freeze(new SolidColorBrush(Rgb(0x2B, 0x30, 0x3C)));
-    public static readonly Brush Text = Freeze(new SolidColorBrush(Rgb(0xF2, 0xF4, 0xF8)));
-    public static readonly Brush TextMuted = Freeze(new SolidColorBrush(Rgb(0x9A, 0xA3, 0xB5)));
-    public static readonly Brush TextFaint = Freeze(new SolidColorBrush(Rgb(0x63, 0x6B, 0x7D)));
+    public static readonly Brush Card = Freeze(new SolidColorBrush(Rgb(0x12, 0x12, 0x14)));
+    public static readonly Brush CardBorder = Freeze(new SolidColorBrush(Rgb(0x22, 0x22, 0x26)));
+    public static readonly Brush Separator = Freeze(new SolidColorBrush(Rgb(0x1E, 0x1E, 0x21)));
+    public static readonly Brush Raised = Freeze(new SolidColorBrush(Rgb(0x1C, 0x1C, 0x1F)));
+    public static readonly Brush RaisedHover = Freeze(new SolidColorBrush(Rgb(0x26, 0x26, 0x2A)));
+    public static readonly Brush RaisedPressed = Freeze(new SolidColorBrush(Rgb(0x30, 0x30, 0x35)));
+    public static readonly Brush Track = Freeze(new SolidColorBrush(Rgb(0x2C, 0x2C, 0x30)));
+    public static readonly Brush Text = Freeze(new SolidColorBrush(Rgb(0xFF, 0xFF, 0xFF)));
+    public static readonly Brush TextMuted = Freeze(new SolidColorBrush(Rgb(0x8E, 0x8E, 0x93)));
+    public static readonly Brush TextFaint = Freeze(new SolidColorBrush(Rgb(0x5C, 0x5C, 0x62)));
     public static readonly Brush Accent = Freeze(new SolidColorBrush(AccentColor));
-    public static readonly Brush AccentSoft = Freeze(new SolidColorBrush(Color.FromArgb(0x26, AccentColor.R, AccentColor.G, AccentColor.B)));
-    public static readonly Brush Violet = Freeze(new SolidColorBrush(Accent2Color));
-    public static readonly Brush Warning = Freeze(new SolidColorBrush(Rgb(0xFF, 0xB8, 0x4D)));
-    public static readonly Brush WarningSoft = Freeze(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xB8, 0x4D)));
-    public static readonly Brush Danger = Freeze(new SolidColorBrush(Rgb(0xFF, 0x6B, 0x6B)));
-    public static readonly Brush Overlay = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0x06, 0x07, 0x0A)));
-    public static readonly Brush InputLine = Freeze(new SolidColorBrush(Rgb(0xB4, 0xBC, 0xCC)));
+    public static readonly Brush AccentSoft = Freeze(new SolidColorBrush(Color.FromArgb(0x24, AccentColor.R, AccentColor.G, AccentColor.B)));
+    public static readonly Brush Violet = Accent;
+    public static readonly Brush Warning = Freeze(new SolidColorBrush(Rgb(0xFF, 0xB0, 0x40)));
+    public static readonly Brush WarningSoft = Freeze(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xB0, 0x40)));
+    public static readonly Brush Danger = Freeze(new SolidColorBrush(Rgb(0xFF, 0x5A, 0x5F)));
+    public static readonly Brush Overlay = Freeze(new SolidColorBrush(Color.FromArgb(0xC8, 0x00, 0x00, 0x00)));
+    public static readonly Brush InputLine = Freeze(new SolidColorBrush(Rgb(0x5C, 0x5C, 0x62)));
 
-    public static readonly Brush AccentGradient = Freeze(new LinearGradientBrush(AccentColor, Accent2Color, 0));
+    public static readonly Brush AccentGradient = Accent;
 
     public static readonly FontFamily Font = new("Segoe UI Variable Text, Segoe UI");
     public static readonly FontFamily DisplayFont = new("Segoe UI Variable Display, Segoe UI");
@@ -42,6 +44,13 @@ internal static class Theme
     public const string IconClose = "", IconMinimize = "", IconSpeaker = "", IconHeadphones = "",
         IconSettings = "", IconPlay = "", IconWarning = "", IconCheck = "", IconMinus = "",
         IconAdd = "", IconRefresh = "", IconInfo = "", IconMic = "", IconEar = "";
+
+    /// <summary>Section title: large and bold, like a list header.</summary>
+    public static TextBlock Section(string text) =>
+        Label(text, 20, Text, FontWeights.Bold).With(t => { t.FontFamily = DisplayFont; t.Margin = new Thickness(0, 34, 0, 10); });
+
+    /// <summary>Hairline between list rows.</summary>
+    public static Border Hairline() => new() { Height = 1, Background = Separator, SnapsToDevicePixels = true };
 
     public static Color Rgb(byte r, byte g, byte b) => Color.FromRgb(r, g, b);
 
@@ -58,7 +67,7 @@ internal static class Theme
     };
 
     public static TextBlock Heading(string text) =>
-        Label(text.ToUpperInvariant(), 11, TextFaint, FontWeights.SemiBold).With(t => t.Margin = new Thickness(0, 0, 0, 10));
+        Label(text, 13, TextMuted, FontWeights.SemiBold).With(t => t.Margin = new Thickness(0, 0, 0, 10));
 
     public static TextBlock Icon(string glyph, double size = 14, Brush? brush = null) => new()
     {
@@ -74,7 +83,7 @@ internal static class Theme
         Background = Card,
         BorderBrush = CardBorder,
         BorderThickness = new Thickness(1),
-        CornerRadius = new CornerRadius(16),
+        CornerRadius = new CornerRadius(20),
         Padding = padding ?? new Thickness(20),
         Child = child,
     };

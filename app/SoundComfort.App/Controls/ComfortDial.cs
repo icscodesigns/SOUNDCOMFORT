@@ -238,7 +238,7 @@ internal sealed class HistoryGraph : FrameworkElement
     private int _head;
     private double _target = -20;
 
-    public HistoryGraph() { Height = 120; }
+    public HistoryGraph() { Height = 190; }
 
     public void Update(float[] input, float[] output, int head, double target)
     {
@@ -257,37 +257,63 @@ internal sealed class HistoryGraph : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
-        dc.DrawRoundedRectangle(Theme.Background, null, new Rect(0, 0, w, h), 10, 10);
-        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 10, 10));
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h)));
 
-        // Comfort band: target ± 3 LU.
-        dc.DrawRectangle(Theme.AccentSoft, null, new Rect(0, Y(_target + 3), w, Math.Max(1, Y(_target - 3) - Y(_target + 3))));
-        var dash = new Pen(Theme.Accent, 1) { DashStyle = new DashStyle(new double[] { 4, 4 }, 0) };
+        // Comfort level: a faint dotted line, like a reference price.
+        var dash = new Pen(Theme.TextFaint, 1) { DashStyle = new DashStyle(new double[] { 1, 4 }, 0), DashCap = PenLineCap.Round };
         dc.DrawLine(dash, new Point(0, Y(_target)), new Point(w, Y(_target)));
 
-        Draw(dc, _input, new Pen(Theme.InputLine, 1.5), w);
-        Draw(dc, _output, new Pen(Theme.Accent, 2.2) { LineJoin = PenLineJoin.Round }, w);
+        Draw(dc, _input, new Pen(Theme.InputLine, 1.4) { LineJoin = PenLineJoin.Round }, w, null);
+        var fill = new LinearGradientBrush(Color.FromArgb(0x40, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B),
+                                           Color.FromArgb(0x00, Theme.AccentColor.R, Theme.AccentColor.G, Theme.AccentColor.B), 90);
+        fill.Freeze();
+        Draw(dc, _output, new Pen(Theme.Accent, 2.2) { LineJoin = PenLineJoin.Round }, w, fill);
         dc.Pop();
     }
 
-    private void Draw(DrawingContext dc, float[] data, Pen pen, double w)
+    private void Draw(DrawingContext dc, float[] data, Pen pen, double w, Brush? fill)
     {
         int n = data.Length;
         if (n < 2) return;
-        var g = new StreamGeometry();
-        using (var c = g.Open())
+        double h = ActualHeight;
+        var line = new StreamGeometry();
+        var area = new StreamGeometry();
+        using (var c = line.Open())
+        using (var a = area.Open())
         {
             bool open = false;
+            Point first = default, last = default;
+            void CloseArea()
+            {
+                if (!open) return;
+                a.LineTo(new Point(last.X, h), false, false);
+                a.LineTo(new Point(first.X, h), false, false);
+            }
             for (int i = 0; i < n; i++)
             {
                 float v = data[(_head + i) % n];
                 var p = new Point(w * i / (n - 1), Y(v));
-                if (v <= -69f) { open = false; continue; }  // no audio: leave a gap
-                if (!open) { c.BeginFigure(p, false, false); open = true; }
-                else c.LineTo(p, true, true);
+                if (v <= -69f) { CloseArea(); open = false; continue; }  // no audio: leave a gap
+                if (!open)
+                {
+                    c.BeginFigure(p, false, false);
+                    a.BeginFigure(p, true, true);
+                    first = p;
+                    open = true;
+                }
+                else
+                {
+                    c.LineTo(p, true, true);
+                    a.LineTo(p, false, true);
+                }
+                last = p;
             }
+            CloseArea();
         }
-        g.Freeze();
-        dc.DrawGeometry(null, pen, g);
+        line.Freeze();
+        area.Freeze();
+        if (fill is not null) dc.DrawGeometry(fill, null, area);
+        dc.DrawGeometry(null, pen, line);
     }
 }

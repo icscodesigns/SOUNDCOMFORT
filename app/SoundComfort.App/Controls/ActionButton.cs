@@ -29,8 +29,8 @@ internal class ActionButton : Border
         Focusable = true;
         FocusVisualStyle = null;
         Cursor = Cursors.Hand;
-        CornerRadius = new CornerRadius(kind == ButtonKind.Chip ? 18 : 10);
-        Padding = kind == ButtonKind.Chip ? new Thickness(14, 7, 14, 7) : new Thickness(16, 9, 16, 9);
+        CornerRadius = new CornerRadius(kind == ButtonKind.Ghost ? 10 : 20);
+        Padding = kind == ButtonKind.Chip ? new Thickness(16, 8, 16, 8) : new Thickness(18, 9, 18, 9);
         BorderThickness = new Thickness(1);
         SnapsToDevicePixels = true;
 
@@ -132,31 +132,33 @@ internal class ActionButton : Border
         switch (_kind)
         {
             case ButtonKind.Primary:
-                bg = Theme.AccentGradient;
+                // White pill with black text.
+                bg = _pressed ? Theme.TextMuted : Theme.Text;
                 fg = Theme.Background;
                 border = Brushes.Transparent;
-                Opacity = !IsEnabled ? 0.45 : _pressed ? 0.8 : _hover ? 0.92 : 1;
+                Opacity = !IsEnabled ? 0.4 : _hover && !_pressed ? 0.9 : 1;
                 break;
             case ButtonKind.Ghost:
                 bg = _pressed ? Theme.RaisedPressed : _hover ? Theme.Raised : Brushes.Transparent;
                 fg = _hover ? Theme.Text : Theme.TextMuted;
                 border = Brushes.Transparent;
-                Opacity = IsEnabled ? 1 : 0.45;
+                Opacity = IsEnabled ? 1 : 0.4;
                 break;
             case ButtonKind.Chip:
-                bg = _selected ? Theme.AccentSoft : _pressed ? Theme.RaisedPressed : _hover ? Theme.RaisedHover : Theme.Raised;
-                fg = _selected ? Theme.Accent : Theme.Text;
-                border = _selected ? Theme.Accent : Brushes.Transparent;
-                Opacity = IsEnabled ? 1 : 0.45;
+                // Selected: white pill with black text. Otherwise a dark pill.
+                bg = _selected ? Theme.Text : _pressed ? Theme.RaisedPressed : _hover ? Theme.RaisedHover : Theme.Raised;
+                fg = _selected ? Theme.Background : Theme.Text;
+                border = Brushes.Transparent;
+                Opacity = IsEnabled ? 1 : 0.4;
                 break;
             default:
                 bg = _pressed || _selected ? Theme.RaisedPressed : _hover ? Theme.RaisedHover : Theme.Raised;
-                fg = Theme.Text;
-                border = _selected ? Theme.Accent : Theme.CardBorder;
-                Opacity = IsEnabled ? 1 : 0.45;
+                fg = _selected ? Theme.Accent : Theme.Text;
+                border = Brushes.Transparent;
+                Opacity = IsEnabled ? 1 : 0.4;
                 break;
         }
-        if (IsKeyboardFocused && _kind != ButtonKind.Chip) border = Theme.Accent;
+        if (IsKeyboardFocused && _kind != ButtonKind.Chip) border = Theme.TextMuted;
         if (IsKeyboardFocused && _kind == ButtonKind.Chip && !_selected) border = Theme.TextMuted;
         Background = bg;
         BorderBrush = border;

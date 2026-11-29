@@ -59,10 +59,10 @@ internal sealed class ModernSlider : FrameworkElement
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, ActualHeight));  // hit area
         dc.DrawRoundedRectangle(Theme.Track, null, new Rect(left, cy - 2, Math.Max(0, right - left), 4), 2, 2);
         if (x > left)
-            dc.DrawRoundedRectangle(IsEnabled ? Theme.AccentGradient : Theme.TextFaint, null, new Rect(left, cy - 2, x - left, 4), 2, 2);
+            dc.DrawRoundedRectangle(IsEnabled ? Theme.Text : Theme.TextFaint, null, new Rect(left, cy - 2, x - left, 4), 2, 2);
         double r = _dragging ? ThumbRadius + 1 : _hover ? ThumbRadius + 0.5 : ThumbRadius;
-        if (IsKeyboardFocused) dc.DrawEllipse(Theme.AccentSoft, null, new Point(x, cy), r + 5, r + 5);
-        dc.DrawEllipse(IsEnabled ? Theme.Text : Theme.TextMuted, new Pen(IsEnabled ? Theme.Accent : Theme.TextFaint, 2), new Point(x, cy), r - 1, r - 1);
+        if (IsKeyboardFocused) dc.DrawEllipse(null, new Pen(Theme.TextMuted, 1.5), new Point(x, cy), r + 4, r + 4);
+        dc.DrawEllipse(IsEnabled ? Theme.Text : Theme.TextMuted, null, new Point(x, cy), r - 1, r - 1);
     }
 
     private void SetFromUser(double v)
