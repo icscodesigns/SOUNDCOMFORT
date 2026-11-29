@@ -694,7 +694,7 @@ internal sealed class MainWindow : Window
         ? $"Techo en nivel {Scales.LufsToComfort(s.TargetLufs):0.#}: lo que lo supere se baja al momento; " +
           $"lo más bajo sube como mucho {Math.Min(15 * s.Intensity, s.MaxBoostDb):0} dB (intensidad y subida máxima). Si mueves un ajuste pasa a Personalizado, con el techo activo."
         : $"Fija nivel {Scales.LufsToComfort(s.TargetLufs):0.#}, intensidad {Scales.Percent(s.Intensity)}, " +
-        $"compresión {Scales.CompressionWord(s.Compression).ToLowerInvariant()} diálogos {Scales.Percent(s.Dialog)}, " +
+        $"compresión {Scales.CompressionWord(s.Compression).ToLowerInvariant()}, diálogos {Scales.Percent(s.Dialog)}, " +
         $"subida máxima +{s.MaxBoostDb:0} dB y rapidez {Scales.Percent(s.RiseSpeed)}. " +
         "Si mueves un ajuste pasa a Personalizado.";
 
@@ -974,7 +974,7 @@ internal sealed class MainWindow : Window
             Theme.Label("Bienvenido a SoundComfort", 24, Theme.Text, FontWeights.SemiBold),
             Theme.Label("Diálogos claros y explosiones contenidas, sin tocar el mando a cada escena.", 13, Theme.TextMuted)
                 .With(t => t.Margin = new Thickness(0, 6, 0, 18)),
-            Bullet("Elige tu nivel de confort en el dial: el volumen se mantendrá cerca de ese punto."),
+            Bullet("Elige tu nivel de confort del 1 al 10: el volumen se mantendrá cerca de ese punto."),
             Bullet("Funciona con todo lo que suena en tu PC: Netflix, YouTube, juegos, reproductores…"),
             Bullet("Puedes cerrar la ventana: sigue funcionando desde la bandeja del sistema."),
             Theme.Heading("¿Qué sueles escuchar?").With(h => h.Margin = new Thickness(0, 18, 0, 6)),
