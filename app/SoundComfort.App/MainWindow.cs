@@ -492,7 +492,8 @@ internal sealed class MainWindow : Window
         _savePreset.Margin = new Thickness(10, 0, 0, 0);
         _savePreset.Click += SavePreset;
 
-        var placeholder = Theme.Label("Guarda tus ajustes actuales con un nombre…", 14, Theme.TextFaint);
+        var placeholder = Theme.Label("Nombre para guardar…", 14, Theme.TextFaint);
+        placeholder.TextWrapping = TextWrapping.NoWrap;
         placeholder.IsHitTestVisible = false;
         placeholder.VerticalAlignment = VerticalAlignment.Center;
         _presetName.TextChanged += (_, _) => placeholder.Visibility = _presetName.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
