@@ -197,6 +197,24 @@ TEST(bypass_is_bit_transparent_with_constant_latency) {
     CHECK(lat * 1000.0 / fs < 6.0, "latency %.2f ms", lat * 1000.0 / fs);
 }
 
+TEST(bypass_gain_matches_loudness_for_ab) {
+    const int fs = 48000;
+    Engine e;
+    e.prepare(fs, 2, 480);
+    Params p;
+    p.enabled = false;
+    p.bypassGainDb = -6.0f;
+    e.setParams(p);
+    e.reset();
+    auto x = sine(fs, 2, 440, -10, 1);
+    auto y = x;
+    runEngine(e, y);
+    const int lat = e.latencyFrames();
+    double maxErr = 0;
+    for (size_t i = fs / 2; i < x.size() / 2; ++i) maxErr = std::max(maxErr, double(std::abs(y[i * 2] - x[(i - lat) * 2] * dbToLin(-6.0f))));
+    CHECK(maxErr < 1e-5, "max error %.3g", maxErr);
+}
+
 TEST(bypass_toggle_has_no_clicks) {
     const int fs = 48000;
     Engine e;

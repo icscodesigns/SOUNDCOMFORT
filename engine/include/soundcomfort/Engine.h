@@ -23,6 +23,7 @@ struct Params {
     bool peakProtection = true;   // limiter ceiling at ceilingDb (else -0.1 dBTP)
     float ceilingDb = -1.0f;      // -6 .. -1 dBTP
     float outputGainDb = 0.0f;    // master output (-60 .. +6 dB)
+    float bypassGainDb = 0.0f;    // gain on the original when bypassed (A/B at equal loudness)
 };
 
 enum class Profile : int { CinemaBalanced = 0, ClearDialogue = 1, NightLowVolume = 2, Music = 3, Custom = 4 };
@@ -96,6 +97,7 @@ private:
     // Output gain and bypass.
     float outGain_ = 1.0f;
     float bypassMix_ = 0.0f;       // 0 = wet, 1 = dry
+    float dryGain_ = 1.0f;
     std::vector<float> dryDelay_;
     int dryPos_ = 0;
     std::vector<float> dry_;       // scratch, one chunk

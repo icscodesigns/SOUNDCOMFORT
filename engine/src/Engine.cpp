@@ -86,6 +86,7 @@ void Engine::reset() {
     presenceDb_ = lowDuckDb_ = centerDb_ = 0;
     outGain_ = dbToLin(params_.outputGainDb);
     bypassMix_ = params_.enabled ? 0.0f : 1.0f;
+    dryGain_ = dbToLin(params_.bypassGainDb);
     std::fill(dryDelay_.begin(), dryDelay_.end(), 0.0f);
     dryPos_ = 0;
     meters_ = Meters{};
@@ -99,6 +100,7 @@ void Engine::setParams(const Params& p) {
     q.dialog = clampf(p.dialog, 0.0f, 1.0f);
     q.ceilingDb = clampf(p.ceilingDb, -6.0f, -1.0f);
     q.outputGainDb = clampf(p.outputGainDb, -60.0f, 6.0f);
+    q.bypassGainDb = clampf(p.bypassGainDb, -24.0f, 24.0f);
     if (q.targetLufs != lastTarget_ || q.compression != lastCompression_) compressorDirty_ = true;
     params_ = q;
 }
@@ -288,6 +290,17 @@ void Engine::processChunk(float* x, int n) {
         float* f = &dry_[static_cast<size_t>(i) * ch];
         for (int c = 0; c < ch; ++c) std::swap(d[c], f[c]);
         dryPos_ = (dryPos_ + 1) % L;
+    }
+    // Gain on the original (A/B at matched loudness), ramped to avoid clicks.
+    const float dryTarget = dbToLin(params_.bypassGainDb);
+    if (dryTarget != 1.0f || dryGain_ != 1.0f) {
+        const float d0 = dryGain_;
+        for (int i = 0; i < n; ++i) {
+            const float g = d0 + (dryTarget - d0) * (static_cast<float>(i + 1) / n);
+            float* f = &dry_[static_cast<size_t>(i) * ch];
+            for (int c = 0; c < ch; ++c) f[c] *= g;
+        }
+        dryGain_ = dryTarget;
     }
     const float mixTarget = params_.enabled ? 0.0f : 1.0f;
     const float mixStep = static_cast<float>(1.0 / (0.05 * sampleRate_));
