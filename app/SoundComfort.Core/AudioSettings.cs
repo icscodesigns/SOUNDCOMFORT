@@ -27,6 +27,10 @@ public sealed record AudioSettings
     public ProfileId Profile { get; init; } = ProfileId.CinemaBalanced;
     /// <summary>Volume cap: the comfort level is a ceiling that loud sounds may not exceed.</summary>
     public bool CapMode { get; init; }
+    /// <summary>Most the leveler may raise quiet passages and dialogue (dB).</summary>
+    public float MaxBoostDb { get; init; } = 28f;
+    /// <summary>0..1: how fast quiet passages and dialogue are brought up.</summary>
+    public float RiseSpeed { get; init; } = 0.5f;
     /// <summary>Name of the user preset these settings came from, while unchanged (app only).</summary>
     public string? PresetName { get; init; }
 
@@ -40,6 +44,8 @@ public sealed record AudioSettings
         CeilingDb = Clamp(CeilingDb, -6f, -1f, -1f),
         OutputGainDb = Clamp(OutputGainDb, -60f, 6f, 0f),
         BypassGainDb = Clamp(BypassGainDb, -24f, 24f, 0f),
+        MaxBoostDb = Clamp(MaxBoostDb, 0f, 32f, 28f),
+        RiseSpeed = Clamp(RiseSpeed, 0f, 1f, 0.5f),
     };
 
     private static float Clamp(float v, float lo, float hi, float fallback) =>
@@ -65,10 +71,10 @@ public static class Profiles
     /// <summary>Preset values. Must match sc::profileParams() in engine/src/Engine.cpp.</summary>
     public static AudioSettings Get(ProfileId id) => id switch
     {
-        ProfileId.ClearDialogue => new AudioSettings { TargetLufs = -20, Intensity = 0.8f, Compression = 0.45f, Dialog = 0.9f, CeilingDb = -1, Profile = id },
-        ProfileId.NightLowVolume => new AudioSettings { TargetLufs = -26, Intensity = 1.0f, Compression = 0.9f, Dialog = 0.7f, CeilingDb = -3, Profile = id },
-        ProfileId.VolumeCap => new AudioSettings { TargetLufs = -20, Intensity = 0.4f, Compression = 0.6f, Dialog = 0.5f, CeilingDb = -1, CapMode = true, Profile = id },
-        ProfileId.Music => new AudioSettings { TargetLufs = -18, Intensity = 0.4f, Compression = 0.1f, Dialog = 0.0f, CeilingDb = -1, Profile = id },
+        ProfileId.ClearDialogue => new AudioSettings { TargetLufs = -20, Intensity = 0.8f, Compression = 0.45f, Dialog = 0.9f, CeilingDb = -1, MaxBoostDb = 29, RiseSpeed = 0.6f, Profile = id },
+        ProfileId.NightLowVolume => new AudioSettings { TargetLufs = -26, Intensity = 1.0f, Compression = 0.9f, Dialog = 0.7f, CeilingDb = -3, MaxBoostDb = 32, Profile = id },
+        ProfileId.VolumeCap => new AudioSettings { TargetLufs = -20, Intensity = 0.4f, Compression = 0.6f, Dialog = 0.5f, CeilingDb = -1, CapMode = true, MaxBoostDb = 6, Profile = id },
+        ProfileId.Music => new AudioSettings { TargetLufs = -18, Intensity = 0.4f, Compression = 0.1f, Dialog = 0.0f, CeilingDb = -1, MaxBoostDb = 24, RiseSpeed = 0.4f, Profile = id },
         _ => new AudioSettings { TargetLufs = -20, Intensity = 0.7f, Compression = 0.5f, Dialog = 0.5f, CeilingDb = -1, Profile = id },
     };
 

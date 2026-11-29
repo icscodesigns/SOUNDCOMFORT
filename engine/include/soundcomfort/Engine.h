@@ -25,6 +25,8 @@ struct Params {
     float outputGainDb = 0.0f;    // master output (-60 .. +6 dB)
     float bypassGainDb = 0.0f;    // gain on the original when bypassed (A/B at equal loudness)
     bool capMode = false;         // volume cap: only cut what exceeds targetLufs (+ small lift, see intensity)
+    float maxBoostDb = 28.0f;     // 0..32: most the leveler may raise quiet passages and dialogue
+    float riseSpeed = 0.5f;       // 0..1: how fast quiet passages/dialogue are brought up (and voice sensitivity)
 };
 
 enum class Profile : int { CinemaBalanced = 0, ClearDialogue = 1, NightLowVolume = 2, Music = 3, Custom = 4, VolumeCap = 5 };

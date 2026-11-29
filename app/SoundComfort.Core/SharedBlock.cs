@@ -18,7 +18,10 @@ public struct SharedSettings
     public uint Profile;
     public float BypassGainDb;
     public uint CapMode;
-    private uint _r1, _r2, _r3, _r4, _r5;
+    public uint ExtFlags;
+    public float MaxBoostDb;
+    public float RiseSpeed;
+    private uint _r4, _r5;
 
     public static SharedSettings From(AudioSettings s)
     {
@@ -36,6 +39,9 @@ public struct SharedSettings
             Profile = (uint)c.Profile,
             BypassGainDb = c.BypassGainDb,
             CapMode = c.CapMode ? 1u : 0u,
+            ExtFlags = 1u,
+            MaxBoostDb = c.MaxBoostDb,
+            RiseSpeed = c.RiseSpeed,
         };
     }
 

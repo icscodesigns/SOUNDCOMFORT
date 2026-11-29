@@ -74,10 +74,10 @@ void VoiceDetector::analyzeFrame() {
     const double a = p > prob_ ? onePoleCoef(kFrameRate, 0.05) : onePoleCoef(kFrameRate, 0.3);
     prob_ = static_cast<float>(a * prob_ + (1 - a) * p);
 
-    if (prob_ > 0.6f) {
+    if (prob_ > onThreshold_) {
         active_ = true;
         hangover_ = 30;  // 300 ms
-    } else if (prob_ < 0.4f) {
+    } else if (prob_ < offThreshold_) {
         if (hangover_ > 0)
             --hangover_;
         else

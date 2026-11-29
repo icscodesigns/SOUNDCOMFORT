@@ -15,7 +15,7 @@ public sealed class VolumeRecorder : IDisposable
     public static readonly TimeSpan MaxDuration = TimeSpan.FromHours(4);
 
     public const string Header =
-        "tiempo_s,hora,estado,procesado,perfil,nivel_lufs,intensidad,compresion,dialogos,techo_volumen," +
+        "tiempo_s,hora,estado,procesado,perfil,nivel_lufs,intensidad,compresion,dialogos,techo_volumen,subida_max_db,rapidez," +
         "entrada_400ms,entrada_3s,salida_400ms,salida_3s,nivelador_db,compresor_db,subida_db,limitador_db," +
         "dialogo_db,voz,pico_entrada_db,pico_salida_db,marca";
 
@@ -71,7 +71,7 @@ public sealed class VolumeRecorder : IDisposable
             state switch { EffectState.Active => "sonando", EffectState.Idle => "silencio", _ => "esperando" },
             s.Enabled ? "1" : "0",
             s.Profile.ToString(),
-            F(s.TargetLufs), F(s.Intensity), F(s.Compression), F(s.Dialog), s.CapMode ? "1" : "0",
+            F(s.TargetLufs), F(s.Intensity), F(s.Compression), F(s.Dialog), s.CapMode ? "1" : "0", F(s.MaxBoostDb), F(s.RiseSpeed),
             F(m.InputMomentaryLufs), F(m.InputShortTermLufs), F(m.OutputMomentaryLufs), F(m.OutputShortTermLufs),
             F(m.LevelerGainDb), F(m.CompressorGainDb), F(m.UpwardGainDb), F(m.LimiterGainDb),
             F(m.DialogBoostDb), F(m.VoiceProbability * 100f), F(m.InputPeakDb), F(m.OutputPeakDb),

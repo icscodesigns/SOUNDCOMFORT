@@ -34,7 +34,10 @@ struct SharedSettings {          // 64 bytes
     uint32_t profile;
     float bypassGainDb;          // A/B: gain on the original when disabled
     uint32_t capMode;            // 1 = volume cap (comfort level is a ceiling)
-    uint32_t reserved[5];
+    uint32_t extFlags;           // bit 0: maxBoostDb / riseSpeed are valid
+    float maxBoostDb;            // most the leveler may raise anything (dB)
+    float riseSpeed;             // 0..1 how fast quiet passages and dialogue come up
+    uint32_t reserved[2];
 };
 
 struct SharedMeters {            // 128 bytes

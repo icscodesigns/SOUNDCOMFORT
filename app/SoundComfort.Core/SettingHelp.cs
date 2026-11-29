@@ -2,7 +2,7 @@
 // Copyright (c) icscodesings. All rights reserved.
 namespace SoundComfort.Core;
 
-public enum Setting { Comfort, Intensity, Compression, Dialog, Volume, PeakProtection, Ceiling }
+public enum Setting { Comfort, Intensity, Compression, Dialog, Volume, PeakProtection, Ceiling, MaxBoost, RiseSpeed }
 
 public static class SettingHelp
 {
@@ -20,6 +20,10 @@ public static class SettingHelp
                                 "Si lo bajas: los golpes y la música conservan toda su fuerza, como en el cine"),
         Setting.Dialog => ("Si lo subes: las voces se entienden mejor por encima de la música y los efectos",
                            "Si lo bajas: las voces quedan como en el original, mejor para escuchar música"),
+        Setting.MaxBoost => ("Si lo subes: los diálogos y escenas muy flojas se suben hasta tu nivel aunque vengan muy bajos",
+                             "Si lo bajas: las voces ya no se suben de más; lo que viene flojo se queda algo más flojo"),
+        Setting.RiseSpeed => ("Si lo subes: tras una escena fuerte, los diálogos se recuperan enseguida",
+                              "Si lo bajas: las subidas son lentas y suaves, sin bombeos entre frase y frase"),
         Setting.Volume => ("Si lo subes: más volumen final",
                            "Si lo bajas: bajas el volumen sin tocar el de Windows"),
         Setting.PeakProtection => ("Activada: ningún golpe repentino te sobresalta ni hace crujir los altavoces",
@@ -59,6 +63,20 @@ public static class SettingHelp
             < 0.5f => "Ahora: ligero realce cuando hay diálogo.",
             < 0.8f => "Ahora: voces claras por encima de música y efectos.",
             _ => "Ahora: voz al máximo; la música de fondo queda algo más atrás.",
+        },
+        Setting.MaxBoost => value switch
+        {
+            < 6f => "Ahora: casi no sube nada; sólo baja lo que está fuerte.",
+            < 15f => "Ahora: sube con moderación las partes flojas.",
+            < 24f => "Ahora: sube bastante las voces y escenas flojas.",
+            _ => "Ahora: sube todo lo necesario, incluso susurros muy bajos.",
+        },
+        Setting.RiseSpeed => value switch
+        {
+            < 0.25f => "Ahora: sube muy despacio, varios segundos.",
+            < 0.6f => "Ahora: sube en uno o dos segundos.",
+            < 0.85f => "Ahora: sube rápido; reconoce antes las voces.",
+            _ => "Ahora: casi inmediato; puede notarse algún bombeo.",
         },
         Setting.Volume => value switch
         {

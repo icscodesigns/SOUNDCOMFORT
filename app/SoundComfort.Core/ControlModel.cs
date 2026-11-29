@@ -88,6 +88,8 @@ public sealed class ControlModel
     public void SetDialog(float v) => Change(Settings with { Dialog = v });
     public void SetPeakProtection(bool on) => Change(Settings with { PeakProtection = on });
     public void SetCeiling(float db) => Change(Settings with { CeilingDb = db });
+    public void SetMaxBoost(float db) => Change(Settings with { MaxBoostDb = MathF.Round(db) });
+    public void SetRiseSpeed(float v) => Change(Settings with { RiseSpeed = v });
 
     /// <summary>Output volume is not part of a profile, so changing it keeps the profile.</summary>
     public void SetVolumePercent(float percent) =>

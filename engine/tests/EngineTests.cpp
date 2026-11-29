@@ -536,6 +536,53 @@ TEST(sudden_hit_after_quiet_scene_is_held_down) {
 // ---------------------------------------------------------------------------
 // Performance
 
+// "Subida máxima": the user limits how much quiet dialogue may be raised.
+TEST(max_boost_limits_how_much_quiet_dialogue_is_raised) {
+    const int fs = 48000, ch = 2;
+    auto talk = monoToChannels(speechMono(fs, 25, 31), ch, true);
+    scaleToLufs(talk, fs, ch, -40);
+    double out[2];
+    const float limits[2] = {28.0f, 8.0f};
+    for (int i = 0; i < 2; ++i) {
+        std::vector<float> x = talk;
+        Engine e;
+        e.prepare(fs, ch, 480);
+        Params p = profileParams(Profile::CinemaBalanced);
+        p.maxBoostDb = limits[i];
+        e.setParams(p);
+        runEngine(e, x);
+        out[i] = measureLufs(slice(x, ch, fs * 10, fs * 15), fs, ch);
+    }
+    std::printf("    dialogue -40 LUFS -> %.1f (max +28 dB), %.1f (max +8 dB)\n", out[0], out[1]);
+    CHECK(out[0] > -24.0, "default lift reaches %.1f LUFS", out[0]);
+    CHECK(out[1] < -29.0, "limited lift stays at %.1f LUFS (input -40, +8 dB max + dialogue/compression)", out[1]);
+}
+
+// "Rapidez de subida": after a loud scene, quiet dialogue comes back sooner when it is higher.
+TEST(rise_speed_controls_how_fast_dialogue_comes_back) {
+    const int fs = 48000, ch = 2;
+    auto action = monoToChannels(explosionMono(fs, 15, 3), ch, false);
+    scaleToLufs(action, fs, ch, -14);
+    auto talk = monoToChannels(speechMono(fs, 15, 5), ch, true);
+    scaleToLufs(talk, fs, ch, -38);
+    const float speeds[3] = {0.0f, 0.5f, 1.0f};
+    double early[3];
+    for (int i = 0; i < 3; ++i) {
+        std::vector<float> x = action;
+        x.insert(x.end(), talk.begin(), talk.end());
+        Engine e;
+        e.prepare(fs, ch, 480);
+        Params p = profileParams(Profile::CinemaBalanced);
+        p.riseSpeed = speeds[i];
+        e.setParams(p);
+        runEngine(e, x);
+        early[i] = measureLufs(slice(x, ch, static_cast<size_t>(fs) * 15 + e.latencyFrames() + fs, fs * 2), fs, ch);
+    }
+    std::printf("    dialogue 1-3 s after the action: slow %.1f, normal %.1f, fast %.1f LUFS\n", early[0], early[1], early[2]);
+    CHECK(early[2] > early[1] + 1.0, "fast (%.1f) louder than normal (%.1f) right after the action", early[2], early[1]);
+    CHECK(early[1] > early[0] + 1.0, "normal (%.1f) louder than slow (%.1f) right after the action", early[1], early[0]);
+}
+
 TEST(cpu_usage_is_low) {
     const int fs = 48000;
     Engine e;

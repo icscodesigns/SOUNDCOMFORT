@@ -59,6 +59,10 @@ internal sealed class MainWindow : Window
     private readonly ModernSlider _compression = new(0, 1, 0.05);
     private readonly ModernSlider _dialog = new(0, 1, 0.05);
     private readonly ModernSlider _volume = new(0, 100, 1);
+    private readonly ModernSlider _maxBoost = new(0, 32, 1);
+    private readonly ModernSlider _riseSpeed = new(0, 1, 0.05);
+    private readonly TextBlock _maxBoostValue = Theme.Label("", 12, Theme.Accent, FontWeights.SemiBold);
+    private readonly TextBlock _riseSpeedValue = Theme.Label("", 12, Theme.Accent, FontWeights.SemiBold);
     private readonly ModernSlider _ceiling = new(-6, -1, 0.5);
     private readonly ToggleSwitch _peaks = new("Protección de picos", 40, 22);
     private readonly TextBlock _intensityValue = Theme.Label("", 12, Theme.Accent, FontWeights.SemiBold);
@@ -158,6 +162,8 @@ internal sealed class MainWindow : Window
         _tiles.Add(SliderTile("Intensidad", "Para que el volumen no cambie entre escenas", Theme.IconEar, _intensity, _intensityValue, Setting.Intensity), 1, 1);
         _tiles.Add(SliderTile("Compresión", "Para que las explosiones no sobresalten y los susurros se oigan", "\uE9E9", _compression, _compressionValue, Setting.Compression), 1, 1);
         _tiles.Add(SliderTile("Prioridad de diálogos", "Para entender mejor las voces", Theme.IconMic, _dialog, _dialogValue, Setting.Dialog), 1, 1);
+        _tiles.Add(SliderTile("Subida máxima", "Para que las voces y escenas flojas no se suban de más", "\uE74A", _maxBoost, _maxBoostValue, Setting.MaxBoost), 1, 1);
+        _tiles.Add(SliderTile("Rapidez de subida", "Para que los diálogos se recuperen antes tras una escena fuerte", "\uE916", _riseSpeed, _riseSpeedValue, Setting.RiseSpeed), 1, 1);
         _tiles.Add(SliderTile("Volumen de salida", "Para bajar el volumen sin tocar el de Windows", Theme.IconSpeaker, _volume, _volumeValue, Setting.Volume), 1, 1);
         _tiles.Add(BuildPeaksTile(), 2, 1);
         _tiles.Add(BuildRecordTile(), 2, 1);
@@ -617,6 +623,8 @@ internal sealed class MainWindow : Window
         _intensity.ValueChanged += v => _model.SetIntensity((float)v);
         _compression.ValueChanged += v => _model.SetCompression((float)v);
         _dialog.ValueChanged += v => _model.SetDialog((float)v);
+        _maxBoost.ValueChanged += v => _model.SetMaxBoost((float)v);
+        _riseSpeed.ValueChanged += v => _model.SetRiseSpeed((float)v);
         _volume.ValueChanged += v => _model.SetVolumePercent((float)v);
         _ceiling.ValueChanged += v => _model.SetCeiling((float)v);
         _peaks.Toggled += on => _model.SetPeakProtection(on);
@@ -642,6 +650,8 @@ internal sealed class MainWindow : Window
         _intensity.Value = s.Intensity;
         _compression.Value = s.Compression;
         _dialog.Value = s.Dialog;
+        _maxBoost.Value = s.MaxBoostDb;
+        _riseSpeed.Value = s.RiseSpeed;
         _volume.Value = Math.Round(_model.VolumePercent);
         _ceiling.Value = s.CeilingDb;
         _peaks.IsOn = s.PeakProtection;
@@ -649,6 +659,8 @@ internal sealed class MainWindow : Window
         _intensityValue.Text = Scales.Percent(s.Intensity);
         _compressionValue.Text = Scales.CompressionWord(s.Compression);
         _dialogValue.Text = Scales.Percent(s.Dialog);
+        _maxBoostValue.Text = $"+{s.MaxBoostDb:0}\u00A0dB";
+        _riseSpeedValue.Text = Scales.Percent(s.RiseSpeed);
         _volumeValue.Text = $"{Math.Round(_model.VolumePercent)}\u00A0%";
         _ceilingValue.Text = $"{s.CeilingDb:0.0}\u00A0dB".Replace("-", "−");
         _outMeter.Target = s.TargetLufs;
@@ -656,10 +668,12 @@ internal sealed class MainWindow : Window
             ? $"Si lo subes: permites sonidos más fuertes.\nSi lo bajas: nada sonará más fuerte que este nivel, aunque haya explosiones.\nAhora: techo en el nivel {_model.ComfortLevel:0.#}."
             : SettingHelp.Full(Setting.Comfort, _model.ComfortLevel) + "\nEl punto blanco del dial indica cómo suena ahora.";
         Help(Setting.Intensity).Text = s.CapMode
-            ? $"Si lo subes: los diálogos y pasajes bajos se oyen mejor (nunca por encima del techo).\nSi lo bajas: lo bajo se queda como en el original.\nAhora: lo bajo sube como mucho {15 * s.Intensity:0}\u00A0dB."
+            ? $"Si lo subes: los diálogos y pasajes bajos se oyen mejor (nunca por encima del techo).\nSi lo bajas: lo bajo se queda como en el original.\nAhora: lo bajo sube como mucho {Math.Min(15 * s.Intensity, s.MaxBoostDb):0}\u00A0dB."
             : SettingHelp.Full(Setting.Intensity, s.Intensity);
         Help(Setting.Compression).Text = SettingHelp.Full(Setting.Compression, s.Compression);
         Help(Setting.Dialog).Text = SettingHelp.Full(Setting.Dialog, s.Dialog);
+        Help(Setting.MaxBoost).Text = SettingHelp.Full(Setting.MaxBoost, s.MaxBoostDb);
+        Help(Setting.RiseSpeed).Text = SettingHelp.Full(Setting.RiseSpeed, s.RiseSpeed);
         Help(Setting.Volume).Text = SettingHelp.Full(Setting.Volume, _model.VolumePercent);
         Help(Setting.PeakProtection).Text = SettingHelp.Full(Setting.PeakProtection, s.PeakProtection ? 1 : 0);
         Help(Setting.Ceiling).Text = s.PeakProtection ? SettingHelp.Full(Setting.Ceiling, s.CeilingDb) : "Solo funciona con la protección de picos activada.\nActívala para poder ajustarlo.";
@@ -669,9 +683,10 @@ internal sealed class MainWindow : Window
     /// <summary>What a profile actually sets, so the user sees what choosing it changes.</summary>
     private static string ProfileSummary(AudioSettings s) => s.CapMode
         ? $"Techo en nivel {Scales.LufsToComfort(s.TargetLufs):0.#}: lo que lo supere se baja al momento; " +
-          $"lo más bajo sube como mucho {15 * s.Intensity:0} dB (intensidad). Si mueves un ajuste pasa a Personalizado, con el techo activo."
+          $"lo más bajo sube como mucho {Math.Min(15 * s.Intensity, s.MaxBoostDb):0} dB (intensidad y subida máxima). Si mueves un ajuste pasa a Personalizado, con el techo activo."
         : $"Fija nivel {Scales.LufsToComfort(s.TargetLufs):0.#}, intensidad {Scales.Percent(s.Intensity)}, " +
-        $"compresión {Scales.CompressionWord(s.Compression).ToLowerInvariant()} y diálogos {Scales.Percent(s.Dialog)}. " +
+        $"compresión {Scales.CompressionWord(s.Compression).ToLowerInvariant()} diálogos {Scales.Percent(s.Dialog)}, " +
+        $"subida máxima +{s.MaxBoostDb:0} dB y rapidez {Scales.Percent(s.RiseSpeed)}. " +
         "Si mueves un ajuste pasa a Personalizado.";
 
     private void Tick()

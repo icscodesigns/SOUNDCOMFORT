@@ -26,6 +26,9 @@ public:
     float probability() const { return prob_; }
     bool active() const { return active_; }
 
+    // 0..1: higher = speech is recognised sooner (lower probability threshold). 0.5 = default.
+    void setSensitivity(float s) { onThreshold_ = 0.6f - 0.3f * (s - 0.5f); offThreshold_ = onThreshold_ - 0.2f; }
+
 private:
     void analyzeFrame();
 
@@ -41,6 +44,7 @@ private:
     float prob_ = 0;
     bool active_ = false;
     int hangover_ = 0;
+    float onThreshold_ = 0.6f, offThreshold_ = 0.4f;
 };
 
 inline void VoiceDetector::push(float mono) {
