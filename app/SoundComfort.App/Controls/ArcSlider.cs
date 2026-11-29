@@ -107,16 +107,25 @@ internal sealed class ArcSlider : FrameworkElement
         if (IsKeyboardFocused) dc.DrawEllipse(null, new Pen(Theme.TextMuted, 1.5), k, kr + 4, kr + 4);
         dc.DrawEllipse(IsEnabled ? Theme.Text : Theme.TextMuted, null, k, kr, kr);
 
-        var value = Text(Format(_value), Math.Max(14, r * ValueScale), IsEnabled ? Theme.Text : Theme.TextMuted, FontWeights.SemiBold, Theme.DisplayFont);
+        // The value shrinks until it fits inside the arc, so it is never cut off.
+        double size = Math.Max(12, r * ValueScale);
+        var brush = IsEnabled ? Theme.Text : Theme.TextMuted;
+        var value = Text(Format(_value), size, brush, FontWeights.SemiBold, Theme.DisplayFont);
+        double room = Math.Max(20, 2 * (r - Stroke) - 8);
+        while (value.Width > room && size > 11)
+        {
+            size = Math.Max(11, size * room / value.Width - 0.5);
+            value = Text(Format(_value), size, brush, FontWeights.SemiBold, Theme.DisplayFont);
+        }
         dc.DrawText(value, new Point(c.X - value.Width / 2, c.Y - value.Height + 2));
         if (MinLabel.Length > 0)
         {
-            var t = Text(MinLabel, 11, Theme.TextFaint, FontWeights.Normal);
+            var t = Text(MinLabel, 12, Theme.TextMuted, FontWeights.Normal);
             dc.DrawText(t, new Point(Math.Max(0, c.X - r - t.Width / 2), c.Y + Stroke / 2 + 2));
         }
         if (MaxLabel.Length > 0)
         {
-            var t = Text(MaxLabel, 11, Theme.TextFaint, FontWeights.Normal);
+            var t = Text(MaxLabel, 12, Theme.TextMuted, FontWeights.Normal);
             dc.DrawText(t, new Point(Math.Min(ActualWidth - t.Width, c.X + r - t.Width / 2), c.Y + Stroke / 2 + 2));
         }
     }

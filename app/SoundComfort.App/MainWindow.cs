@@ -97,8 +97,8 @@ internal sealed class MainWindow : Window
         // and the content scrolls when it does not fit.
         Width = Math.Min(1240, SystemParameters.WorkArea.Width - 24);
         Height = Math.Min(860, Math.Max(480, SystemParameters.WorkArea.Height - 24));
-        MinWidth = 480;
-        MinHeight = 420;
+        MinWidth = 380;
+        MinHeight = 360;
         ResizeMode = ResizeMode.CanResize;
         SizeChanged += (_, e) => { ApplyLayout(e.NewSize.Width); _scrollIndicator.InvalidateVisual(); };
         StateChanged += (_, _) =>
@@ -151,22 +151,24 @@ internal sealed class MainWindow : Window
         // Dashboard of tiles (4 / 2 / 1 columns depending on the width), dark and flat:
         // the level gauge and the live charts first, then profiles, then one gauge per setting.
         ConfigureGauges();
-        _tiles.Add(BuildLevelTile(), 1, 2);
-        _tiles.Add(BuildLoudnessTile(), 3, 2);
-        _tiles.Add(BuildGainTile(), 2, 1);
-        _tiles.Add(BuildVoiceTile(), 2, 1);
-        _tiles.Add(BuildProfilesTile(), 2, 2);
-        _tiles.Add(GaugeTile("Intensidad", _intensity, Setting.Intensity), 1, 1);
-        _tiles.Add(GaugeTile("Prioridad de diálogos", _dialog, Setting.Dialog), 1, 1);
-        _tiles.Add(GaugeTile("Subida máxima", _maxBoost, Setting.MaxBoost), 1, 1);
-        _tiles.Add(GaugeTile("Rapidez de subida", _riseSpeed, Setting.RiseSpeed), 1, 1);
-        _tiles.Add(GaugeTile("Compresión", _compression, Setting.Compression), 1, 1);
-        _tiles.Add(GaugeTile("Volumen de salida", _volume, Setting.Volume), 1, 1);
-        _tiles.Add(BuildPeaksTile(), 2, 2);
-        _tiles.Add(BuildRecordTile(), 2, 2);
+        // Spans for 4 / 3 / 2 columns (one column: everything stacked).
+        _tiles.Add(BuildLevelTile(), 1, 1, 2);
+        _tiles.Add(BuildLoudnessTile(), 3, 2, 2);
+        _tiles.Add(BuildGainTile(), 2, 1, 1);
+        _tiles.Add(BuildVoiceTile(), 2, 1, 1);
+        _tiles.Add(BuildProfilesTile(), 2, 1, 2);
+        _tiles.Add(GaugeTile("Estabilidad del volumen", "Cuánto iguala el volumen entre escenas", _intensity, Setting.Intensity), 1, 1, 1);
+        _tiles.Add(GaugeTile("Claridad de las voces", "Cuánto realza los diálogos", _dialog, Setting.Dialog), 1, 1, 1);
+        _tiles.Add(GaugeTile("Subida máxima", "Lo máximo que sube lo que suena flojo", _maxBoost, Setting.MaxBoost), 1, 1, 1);
+        _tiles.Add(GaugeTile("Rapidez de subida", "Lo rápido que vuelven las voces", _riseSpeed, Setting.RiseSpeed), 1, 1, 1);
+        _tiles.Add(GaugeTile("Compresión", "Cuánto se acercan lo fuerte y lo flojo", _compression, Setting.Compression), 1, 1, 1);
+        _tiles.Add(GaugeTile("Volumen de salida", "Volumen final, sin tocar el de Windows", _volume, Setting.Volume), 1, 1, 1);
+        _tiles.Add(BuildPeaksTile(), 2, 2, 2);
+        _tiles.Add(BuildRecordTile(), 2, 1, 2);
 
-        _banner.Margin = new Thickness(0, 0, 0, 14);
-        var content = new StackPanel { Margin = new Thickness(20, 4, 20, 24), Children = { _banner, _tiles } };
+        _banner.Margin = new Thickness(0, 0, 0, 12);
+        // Centred column with a maximum width, so very wide windows do not stretch the tiles.
+        var content = new StackPanel { Margin = new Thickness(16, 2, 16, 20), MaxWidth = 1480, Children = { _banner, _tiles } };
         var scroller = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -198,33 +200,90 @@ internal sealed class MainWindow : Window
     private readonly TileGrid _tiles = new();
     private ActionButton? _maximize;
 
-    /// <summary>4 columns on wide windows, 2 on medium ones and 1 on narrow ones.</summary>
+    /// <summary>4, 3, 2 or 1 columns depending on the width; any window proportion works (the rest scrolls).</summary>
     private void ApplyLayout(double width)
     {
         if (double.IsNaN(width)) return;
-        _tiles.Columns = width >= 1120 ? 4 : width >= 700 ? 2 : 1;
+        _tiles.Columns = width >= 1240 ? 4 : width >= 940 ? 3 : width >= 620 ? 2 : 1;
     }
 
-    /// <summary>A flat dark tile with a title and an optional element on the right of it.</summary>
-    private static Border Tile(string title, UIElement body, UIElement? headerRight = null)
+    /// <summary>
+    /// A flat dark tile: a centred descriptive title with an ⓘ that holds the explanation, a
+    /// one-line subtitle, then the content, also centred.
+    /// </summary>
+    private Border Tile(string title, string? subtitle, UIElement body, Setting? info = null, string? infoText = null)
     {
-        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        if (headerRight is not null)
-        {
-            DockPanel.SetDock(headerRight, Dock.Right);
-            head.Children.Add(headerRight);
-        }
-        var label = Theme.Label(title, 15, Theme.Text, FontWeights.SemiBold);
+        var label = Theme.Label(title, 16, Theme.Text, FontWeights.SemiBold);
+        label.FontFamily = Theme.DisplayFont;
+        label.TextAlignment = TextAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
-        head.Children.Add(label);
+        var titleRow = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        titleRow.Children.Add(label);
+        if (info is not null || infoText is not null)
+        {
+            var icon = InfoIcon(info, infoText);
+            icon.Margin = new Thickness(6, 1, 0, 0);
+            titleRow.Children.Add(icon);
+        }
+        var head = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        head.Children.Add(titleRow);
+        if (subtitle is not null)
+        {
+            var sub = Theme.Label(subtitle, 13, Theme.TextMuted);
+            sub.TextAlignment = TextAlignment.Center;
+            sub.Margin = new Thickness(0, 2, 0, 0);
+            head.Children.Add(sub);
+        }
         DockPanel.SetDock(head, Dock.Top);
         return new Border
         {
             Background = Theme.Card,
-            CornerRadius = new CornerRadius(20),
-            Padding = new Thickness(20, 18, 20, 18),
+            CornerRadius = new CornerRadius(18),
+            Padding = new Thickness(16, 14, 16, 16),
             Child = new DockPanel { Children = { head, body } },
         };
+    }
+
+    private readonly Dictionary<Setting, TextBlock> _infoTexts = new();
+    private readonly List<ToolTip> _infoTips = new();
+
+    /// <summary>ⓘ: hover, click or Enter to read what the panel does and what moving it achieves.</summary>
+    private FrameworkElement InfoIcon(Setting? setting, string? fixedText)
+    {
+        var text = Theme.Label(fixedText ?? "", 13, Theme.Text);
+        text.LineHeight = 19;
+        text.MaxWidth = 320;
+        if (setting is Setting st) _infoTexts[st] = text;
+        var tip = new ToolTip
+        {
+            Content = text,
+            Background = Theme.Raised,
+            Foreground = Theme.Text,
+            BorderBrush = Theme.CardBorder,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(12, 10, 12, 10),
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+        };
+        _infoTips.Add(tip);
+        var glyph = Theme.Icon("\uE946", 15, Theme.TextMuted);
+        var icon = new Border
+        {
+            Background = Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            Padding = new Thickness(3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = glyph,
+            ToolTip = tip,
+            Focusable = true,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(icon, "Información");
+        ToolTipService.SetInitialShowDelay(icon, 0);
+        ToolTipService.SetShowDuration(icon, 60000);
+        icon.MouseEnter += (_, _) => glyph.Foreground = Theme.Text;
+        icon.MouseLeave += (_, _) => glyph.Foreground = Theme.TextMuted;
+        icon.MouseLeftButtonUp += (_, _) => tip.IsOpen = !tip.IsOpen;
+        icon.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { tip.IsOpen = !tip.IsOpen; e.Handled = true; } };
+        return icon;
     }
 
     private UIElement BuildTitleBar()
@@ -253,7 +312,6 @@ internal sealed class MainWindow : Window
         bar.Children.Add(buttons);
 
         _stateText.TextWrapping = TextWrapping.NoWrap;
-        _stateText.TextTrimming = TextTrimming.CharacterEllipsis;
         _stateText.VerticalAlignment = VerticalAlignment.Center;
         _stateDot.VerticalAlignment = VerticalAlignment.Center;
         var state = Theme.Row(_stateDot, _stateText);
@@ -291,32 +349,31 @@ internal sealed class MainWindow : Window
         _ceiling.ValueScale = 0.34;
     }
 
-    /// <summary>The comfort level as a half-circle gauge, − / +, the on/off switch and what happens now.</summary>
+    /// <summary>The comfort level as a half-circle gauge, − on/off +, and what happens now.</summary>
     private UIElement BuildLevelTile()
     {
         System.Windows.Automation.AutomationProperties.SetName(_level, "Nivel de confort");
-        _level.Height = 190;
+        _level.Height = 150;
+        _level.MaxWidth = 300;
         var minus = RoundButton(Theme.IconMinus, "Bajar nivel");
         minus.Click += () => _model.SetComfortLevel(_model.ComfortLevel - 0.5f);
         var plus = RoundButton(Theme.IconAdd, "Subir nivel");
         plus.Click += () => _model.SetComfortLevel(_model.ComfortLevel + 0.5f);
-        var caption = Theme.Label("Nivel de confort", 13, Theme.TextMuted, FontWeights.SemiBold);
-        caption.VerticalAlignment = VerticalAlignment.Center;
-        caption.Margin = new Thickness(14, 0, 14, 0);
-        var steps = Theme.Row(minus, caption, plus);
-        steps.HorizontalAlignment = HorizontalAlignment.Center;
-        steps.Margin = new Thickness(0, 6, 0, 14);
-
         _power.ToolTip = $"Activar o desactivar ({_model.Config.Hotkey})";
         _power.VerticalAlignment = VerticalAlignment.Center;
+        _power.Margin = new Thickness(16, 0, 16, 0);
+        var controls = Theme.Row(minus, _power, plus);
+        controls.HorizontalAlignment = HorizontalAlignment.Center;
+        controls.Margin = new Thickness(0, 4, 0, 10);
+
         _headline.FontSize = 15;
-        var live = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        _headline.TextAlignment = TextAlignment.Center;
+        var live = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
         foreach (var p in new[] { _gainPill.Box, _voicePill.Box, _peakPill.Box }) live.Children.Add(p);
+        _detail.TextAlignment = TextAlignment.Center;
         _detail.Margin = new Thickness(0, 2, 0, 0);
-        var help = HelpBlock(Setting.Comfort, out var toggle);
-        help.Margin = new Thickness(0, 10, 0, 0);
-        toggle.HorizontalAlignment = HorizontalAlignment.Left;
-        return Tile("Nivel", Theme.Column(_level, steps, _headline, live, _detail, help, toggle), _power);
+        return Tile("Nivel de confort", "Tu volumen ideal; la raya blanca es cómo suena ahora",
+            Theme.Column(_level, controls, _headline, live, _detail), Setting.Comfort);
     }
 
     private HistoryRange _range = HistoryRange.Seconds30;
@@ -324,10 +381,10 @@ internal sealed class MainWindow : Window
 
     private UIElement RangePills()
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (r, label) in new[] { (HistoryRange.Seconds30, "30 s"), (HistoryRange.Minutes5, "5 min"), (HistoryRange.Minutes30, "30 min") })
         {
-            var chip = new ActionButton(label, ButtonKind.Chip) { Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(6, 0, 0, 0), IsSelected = r == _range };
+            var chip = new ActionButton(label, ButtonKind.Chip) { Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(3, 0, 3, 6), IsSelected = r == _range };
             chip.Click += () =>
             {
                 _range = r;
@@ -342,47 +399,45 @@ internal sealed class MainWindow : Window
 
     private UIElement BuildLoudnessTile()
     {
-        _loudness.MinHeight = 210;
+        _loudness.MinHeight = 150;
         _loudness.Height = double.NaN;
         _loudness.ReferenceLabel = "tu nivel";
         _compare.ToolTip = "Mientras lo mantienes oyes el sonido sin procesar, al mismo volumen, para notar la diferencia";
-        _compare.Padding = new Thickness(14, 7, 16, 7);
-        var hint = Theme.Label("Pasa el ratón por la gráfica para ver cada momento.", 12, Theme.TextFaint);
-        hint.VerticalAlignment = VerticalAlignment.Center;
-        var foot = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
-        DockPanel.SetDock(_compare, Dock.Right);
+        _compare.Padding = new Thickness(14, 6, 16, 6);
+        _compare.Margin = new Thickness(6, 0, 6, 6);
+        var foot = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        foot.Children.Add(RangePills());
         foot.Children.Add(_compare);
-        foot.Children.Add(hint);
         var body = new DockPanel();
         DockPanel.SetDock(foot, Dock.Bottom);
         body.Children.Add(foot);
         body.Children.Add(_loudness);
-        return Tile("Sonoridad: original y con SoundComfort", body, RangePills());
+        return Tile("Sonoridad: original y resultado", "Gris: lo que llega · Verde: lo que oyes", body, infoText:
+            "Pasa el ratón por la gráfica para ver cada momento y sus valores.\n" +
+            "La línea de puntos es tu nivel de confort: la línea verde debería quedarse cerca de ella aunque la gris suba y baje.\n" +
+            "Elige ver los últimos 30 segundos, 5 minutos o 30 minutos.\n" +
+            "Mantén «Oír el original» para escuchar la diferencia al mismo volumen.");
     }
 
     private UIElement BuildGainTile()
     {
-        _gainChart.MinHeight = 150;
-        var hint = Theme.Label("Verde: sube lo flojo. Blanco: baja lo fuerte.", 12, Theme.TextFaint).With(t => t.Margin = new Thickness(0, 10, 0, 0));
-        var body = new DockPanel();
-        DockPanel.SetDock(hint, Dock.Bottom);
-        body.Children.Add(hint);
-        body.Children.Add(_gainChart);
-        return Tile("Ajuste aplicado", body);
+        _gainChart.MinHeight = 110;
+        return Tile("Ajuste aplicado", "Verde: sube lo flojo · Blanco: baja lo fuerte", _gainChart, infoText:
+            "Cuántos decibelios sube o baja SoundComfort en cada momento.\n" +
+            "Barras verdes hacia arriba: está subiendo escenas o voces flojas.\n" +
+            "Barras blancas hacia abajo: está bajando explosiones o música fuerte.\n" +
+            "Si ves barras verdes muy altas cuando una voz te suena demasiado fuerte, baja «Subida máxima».");
     }
 
     private UIElement BuildVoiceTile()
     {
-        _voiceChart.MinHeight = 150;
+        _voiceChart.MinHeight = 110;
         _voiceChart.Reference = 60;
-        _voiceChart.ReferenceLabel = "cuenta como diálogo";
-        var hint = Theme.Label("Si casi nunca pasa de la línea, sube «Rapidez de subida» para que reconozca antes las voces.", 12, Theme.TextFaint)
-            .With(t => t.Margin = new Thickness(0, 10, 0, 0));
-        var body = new DockPanel();
-        DockPanel.SetDock(hint, Dock.Bottom);
-        body.Children.Add(hint);
-        body.Children.Add(_voiceChart);
-        return Tile("Voz detectada", body);
+        _voiceChart.ReferenceLabel = "diálogo";
+        return Tile("Voz detectada", "Por encima de la línea cuenta como diálogo", _voiceChart, infoText:
+            "Lo seguro que está SoundComfort de que alguien habla (0 a 100 %).\n" +
+            "Por encima de la línea de puntos trata el sonido como diálogo: lo sube antes y lo realza.\n" +
+            "Si en tus películas casi nunca pasa de la línea, sube «Rapidez de subida» para que reconozca antes las voces.");
     }
 
     private static readonly ChartSeries[] LoudnessSeries =
@@ -417,7 +472,10 @@ internal sealed class MainWindow : Window
     private UIElement BuildProfilesTile()
     {
         _profileDescription.FontSize = 13;
-        _profileDescription.Margin = new Thickness(0, 4, 0, 14);
+        _profileDescription.Margin = new Thickness(0, 2, 0, 12);
+        _profileDescription.TextAlignment = TextAlignment.Center;
+        _profileChips.HorizontalAlignment = HorizontalAlignment.Center;
+        _presetHint.TextAlignment = TextAlignment.Center;
 
         _presetName.FontFamily = Theme.Font;
         _presetName.FontSize = 14;
@@ -447,9 +505,13 @@ internal sealed class MainWindow : Window
             Child = nameBox,
         };
         var saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), field } };
-        _presetHint.Margin = new Thickness(4, 8, 0, 0);
+        _presetHint.Margin = new Thickness(0, 8, 0, 0);
         RebuildProfileChips();
-        return Tile("Perfiles", Theme.Column(_profileChips, _profileDescription, saveRow, _presetHint));
+        return Tile("Perfiles", "Ajustes listos para cada uso, y los tuyos", Theme.Column(_profileChips, _profileDescription, saveRow, _presetHint), infoText:
+            "Pulsa un perfil para aplicarlo al momento.\n" +
+            "Si mueves cualquier ajuste, pasa a «Personalizado».\n" +
+            "Para guardar tus ajustes actuales escribe un nombre y pulsa Guardar (o Enter). Si repites un nombre, se actualiza.\n" +
+            "Tus perfiles llevan una estrella; la ✕ los borra.");
     }
 
     private void SavePreset()
@@ -476,7 +538,7 @@ internal sealed class MainWindow : Window
         {
             var chip = new ActionButton(p.Name, ButtonKind.Chip)
             {
-                Margin = new Thickness(0, 0, 8, 8), ToolTip = p.Description, IsSelected = p.Id == s.Profile && s.PresetName is null,
+                Margin = new Thickness(4, 0, 4, 8), ToolTip = p.Description, IsSelected = p.Id == s.Profile && s.PresetName is null,
             };
             chip.Click += () => _model.SelectProfile(p.Id);
             _chips[p.Id] = chip;
@@ -487,12 +549,12 @@ internal sealed class MainWindow : Window
             var name = p.Name;
             var chip = new ActionButton(name, ButtonKind.Chip, "")
             {
-                IsSelected = name == s.PresetName, ToolTip = "Tu perfil guardado", Margin = new Thickness(0, 0, 2, 8),
+                IsSelected = name == s.PresetName, ToolTip = "Tu perfil guardado", Margin = new Thickness(4, 0, 0, 8),
             };
             chip.Click += () => _model.ApplyPreset(name);
             var del = new ActionButton("", ButtonKind.Ghost, Theme.IconClose)
             {
-                Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 8), ToolTip = $"Borrar «{name}»",
+                Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 8), ToolTip = $"Borrar «{name}»",
                 VerticalAlignment = VerticalAlignment.Center,
             };
             System.Windows.Automation.AutomationProperties.SetName(del, $"Borrar {name}");
@@ -505,56 +567,29 @@ internal sealed class MainWindow : Window
     private string _chipsKey = "";
     private string ChipsKey() => string.Join("\n", _model.UserPresets.Select(x => x.Name)) + "|" + _model.Settings.PresetName + "|" + _model.Settings.Profile;
 
-    /// <summary>A tile with one half-circle gauge, where it is now, and the details on demand.</summary>
-    private UIElement GaugeTile(string title, ArcSlider gauge, Setting setting)
+    /// <summary>A tile with one half-circle gauge; the explanation lives behind the ⓘ.</summary>
+    private UIElement GaugeTile(string title, string subtitle, ArcSlider gauge, Setting setting)
     {
         System.Windows.Automation.AutomationProperties.SetName(gauge, title);
-        gauge.Margin = new Thickness(0, 0, 0, 10);
-        var help = HelpBlock(setting, out var toggle);
-        toggle.HorizontalAlignment = HorizontalAlignment.Left;
-        var body = Theme.Column(gauge, help, toggle);
-        return Tile(title, body);
+        gauge.Height = 118;
+        gauge.MaxWidth = 260;
+        return Tile(title, subtitle, gauge, setting);
     }
 
-    private readonly Dictionary<Setting, (TextBlock Now, TextBlock More, TextBlock Toggle)> _helpBlocks = new();
-
-    /// <summary>"Ahora: …" always visible; "Si lo subes / Si lo bajas" behind a "Qué consigo" link.</summary>
-    private StackPanel HelpBlock(Setting s, out TextBlock toggle)
-    {
-        var now = Theme.Label("", 13, Theme.TextMuted);
-        var more = Theme.Label("", 12, Theme.TextMuted).With(t => { t.LineHeight = 18; t.Margin = new Thickness(0, 6, 0, 0); t.Visibility = Visibility.Collapsed; });
-        var link = Theme.Label("Qué consigo moviéndolo ›", 12, Theme.TextFaint, FontWeights.SemiBold);
-        link.Cursor = Cursors.Hand;
-        link.Margin = new Thickness(0, 8, 0, 0);
-        link.MouseLeftButtonUp += (_, _) => ToggleHelp(s);
-        _helpBlocks[s] = (now, more, link);
-        toggle = link;
-        return Theme.Column(now, more);
-    }
-
-    private void ToggleHelp(Setting s)
-    {
-        if (!_helpBlocks.TryGetValue(s, out var b)) return;
-        bool open = b.More.Visibility != Visibility.Visible;
-        b.More.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        b.Toggle.Text = open ? "Ocultar" : "Qué consigo moviéndolo ›";
-    }
-
+    /// <summary>Puts the explanation of a setting in its ⓘ: where it is now, then each direction.</summary>
     private void SetHelp(Setting s, string full)
     {
-        if (!_helpBlocks.TryGetValue(s, out var b)) return;
+        if (!_infoTexts.TryGetValue(s, out var t)) return;
         var lines = full.Split('\n');
         var nowLine = lines.LastOrDefault(l => l.StartsWith("Ahora")) ?? "";
-        b.Now.Text = nowLine;
-        b.More.Text = string.Join("\n", lines.Where(l => l != nowLine));
+        t.Text = string.Join("\n", new[] { nowLine }.Concat(lines.Where(l => l != nowLine)).Where(l => l.Length > 0));
     }
 
-    /// <summary>Self-test: unfolds every explanation, for a full screenshot.</summary>
-    internal void ExpandAll()
-    {
-        foreach (var s in _helpBlocks.Keys.ToList())
-            if (_helpBlocks[s].More.Visibility != Visibility.Visible) ToggleHelp(s);
-    }
+    /// <summary>Self-test: the explanations now live in the ⓘ tooltips, nothing to unfold.</summary>
+    internal void ExpandAll() { }
+
+    /// <summary>Self-test: every ⓘ has its explanation filled in.</summary>
+    internal bool AllInfoFilled() => _infoTips.All(t => t.Content is TextBlock tb && tb.Text.Length > 0);
 
     /// <summary>Self-test: shows the read-out of the loudness chart as if the mouse were over it.</summary>
     internal void HoverChartForTest() => _loudness.HoverAt(0.82);
@@ -563,21 +598,30 @@ internal sealed class MainWindow : Window
     {
         System.Windows.Automation.AutomationProperties.SetName(_ceiling, "Techo de picos");
         _ceiling.ToolTip = "Hasta dónde pueden llegar los golpes fuertes";
-        var peaksHelp = HelpBlock(Setting.PeakProtection, out var t1);
-        t1.HorizontalAlignment = HorizontalAlignment.Left;
-        var left = Theme.Column(peaksHelp, t1);
-        left.Margin = new Thickness(0, 0, 12, 0);
-        _ceiling.Margin = new Thickness(0, 0, 0, 8);
-        var ceilingHelp = HelpBlock(Setting.Ceiling, out var t2);
-        t2.HorizontalAlignment = HorizontalAlignment.Left;
-        var right = Theme.Column(Theme.Label("Techo de picos", 13, Theme.TextMuted, FontWeights.SemiBold).With(t => t.Margin = new Thickness(0, 0, 0, 6)),
-                                 _ceiling, ceilingHelp, t2);
-        right.Margin = new Thickness(12, 0, 0, 0);
+        _ceiling.Height = 110;
+        _ceiling.MaxWidth = 240;
+        var onOff = Theme.Label("Protección", 13, Theme.TextMuted, FontWeights.SemiBold);
+        onOff.VerticalAlignment = VerticalAlignment.Center;
+        var info = InfoIcon(Setting.PeakProtection, null);
+        info.Margin = new Thickness(4, 0, 0, 0);
+        var leftHead = Theme.Row(onOff, info);
+        leftHead.HorizontalAlignment = HorizontalAlignment.Center;
+        leftHead.Margin = new Thickness(0, 0, 0, 10);
+        _peaks.HorizontalAlignment = HorizontalAlignment.Center;
+        var left = Theme.Column(leftHead, _peaks);
+        left.VerticalAlignment = VerticalAlignment.Center;
+        var ceilingLabel = Theme.Label("Techo de picos", 13, Theme.TextMuted, FontWeights.SemiBold);
+        ceilingLabel.VerticalAlignment = VerticalAlignment.Center;
+        var ceilingInfo = InfoIcon(Setting.Ceiling, null);
+        ceilingInfo.Margin = new Thickness(4, 0, 0, 0);
+        var rightHead = Theme.Row(ceilingLabel, ceilingInfo);
+        rightHead.HorizontalAlignment = HorizontalAlignment.Center;
+        rightHead.Margin = new Thickness(0, 0, 0, 4);
+        var right = Theme.Column(rightHead, _ceiling);
         var grid = new UniformGrid { Columns = 2 };
         grid.Children.Add(left);
         grid.Children.Add(right);
-        _peaks.VerticalAlignment = VerticalAlignment.Center;
-        return Tile("Protección de picos", grid, _peaks);
+        return Tile("Protección de picos", "Que ningún golpe fuerte te sobresalte", grid);
     }
 
     private UIElement BuildRecordTile()
@@ -595,11 +639,14 @@ internal sealed class MainWindow : Window
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{LogsFolder}\"") { UseShellExecute = true });
         };
         _model.RecordingChanged += () => Dispatcher.BeginInvoke(UpdateRecordRow);
-        foreach (var b in new[] { _record, _markLoud, _markQuiet, _openLogs }) b.Margin = new Thickness(0, 0, 8, 8);
-        var buttons = new WrapPanel { Children = { _record, _markLoud, _markQuiet, _openLogs } };
+        foreach (var b in new[] { _record, _markLoud, _markQuiet, _openLogs }) b.Margin = new Thickness(4, 0, 4, 8);
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Children = { _record, _markLoud, _markQuiet, _openLogs } };
         _recordStatus.FontSize = 13;
+        _recordStatus.TextAlignment = TextAlignment.Center;
         UpdateRecordRow();
-        return Tile("Registro de volumen", Theme.Column(buttons, _recordStatus));
+        return Tile("Registro de volumen", "Para afinar los perfiles con lo que oyes", Theme.Column(buttons, _recordStatus), infoText:
+            "Graba mientras ves algo y pulsa «Muy alto» o «Muy bajo» cuando un momento te moleste (también Ctrl+Alt+↑ / Ctrl+Alt+↓, incluso en pantalla completa).\n" +
+            "El registro se guarda en Documentos\\SoundComfort\\Registros; envíamelo para ajustar los perfiles.");
     }
 
     private void ToggleRecording()
@@ -820,14 +867,18 @@ internal sealed class MainWindow : Window
         if (installed.Count == 0)
         {
             _stateDot.Fill = Theme.Warning;
-            _stateText.Text = "Sin activar en ningún dispositivo";
+            _stateText.Text = "Sin activar";
+            _stateText.ToolTip = "Sin activar en ningún dispositivo";
         }
         else
         {
             var target = installed.FirstOrDefault(e => e.IsDefault) ?? installed[0];
             _stateDot.Fill = state == EffectState.Active ? Theme.Accent : Theme.TextFaint;
-            _stateText.Text = (state == EffectState.Active ? "Activo en " : "Instalado en ") + target.Name +
-                              (installed.Count > 1 ? $" y {installed.Count - 1} más" : "");
+            var full = (state == EffectState.Active ? "Activo en " : "Instalado en ") + target.Name +
+                       (installed.Count > 1 ? $" y {installed.Count - 1} más" : "");
+            // Short text in the bar (never cut); the device name is in the tooltip and in «Dispositivos».
+            _stateText.Text = state == EffectState.Active ? "Activo" : "Instalado";
+            _stateText.ToolTip = full;
         }
 
         if (broken.Count > 0)

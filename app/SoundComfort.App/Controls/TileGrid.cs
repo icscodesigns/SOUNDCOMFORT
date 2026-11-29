@@ -14,10 +14,10 @@ namespace SoundComfort.App.Controls;
 /// </summary>
 internal sealed class TileGrid : Panel
 {
-    private readonly Dictionary<UIElement, (int Wide, int Medium)> _spans = new();
+    private readonly Dictionary<UIElement, int[]> _spans = new();
     private int _columns = 4;
 
-    public double Gap { get; set; } = 14;
+    public double Gap { get; set; } = 12;
 
     public int Columns
     {
@@ -25,16 +25,17 @@ internal sealed class TileGrid : Panel
         set { if (_columns != value) { _columns = Math.Max(1, value); InvalidateMeasure(); } }
     }
 
-    public void Add(UIElement tile, int wideSpan, int mediumSpan)
+    /// <summary>Adds a tile with its column span for 4, 3 and 2 columns (always 1 with one column).</summary>
+    public void Add(UIElement tile, int span4, int span3, int span2)
     {
-        _spans[tile] = (wideSpan, mediumSpan);
+        _spans[tile] = new[] { span4, span3, span2 };
         Children.Add(tile);
     }
 
     private int SpanOf(UIElement e)
     {
-        var (wide, medium) = _spans.TryGetValue(e, out var s) ? s : (1, 1);
-        int span = _columns >= 4 ? wide : _columns >= 2 ? medium : 1;
+        var s = _spans.TryGetValue(e, out var v) ? v : new[] { 1, 1, 1 };
+        int span = _columns >= 4 ? s[0] : _columns == 3 ? s[1] : _columns == 2 ? s[2] : 1;
         return Math.Clamp(span, 1, _columns);
     }
 

@@ -262,12 +262,25 @@ internal static class SelfTest
             window.Height = 900;
             Pump(400);
             RenderFullContent(window, Path.Combine(outDir, "2c-principal-ancha.png"));
+            window.Width = 1020;
+            Pump(400);
+            RenderFullContent(window, Path.Combine(outDir, "6b-tres-columnas.png"));
             window.Width = 860;
             Pump(400);
             RenderFullContent(window, Path.Combine(outDir, "6-ventana-media.png"));
             window.Width = 600;
             Pump(400);
             RenderFullContent(window, Path.Combine(outDir, "5-ventana-estrecha.png"));
+            window.Width = 430;
+            window.Height = 760;
+            Pump(400);
+            RenderFullContent(window, Path.Combine(outDir, "5b-ventana-muy-estrecha.png"));
+            window.Width = 1340;
+            window.Height = 560;
+            Pump(400);
+            Render(window, Path.Combine(outDir, "2e-ancha-y-baja.png"));
+            Check(window.AllInfoFilled(), "todos los iconos de información tienen su explicación");
+            window.Height = 900;
             window.Width = 1100;
             Pump(300);
 
