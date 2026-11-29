@@ -1,0 +1,315 @@
+// SoundComfort - entry point: single instance, tray, shortcut and the administrator commands.
+// Copyright (c) icscodesings. All rights reserved.
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using SoundComfort.Core;
+using SoundComfort.Core.Registration;
+
+namespace SoundComfort.App;
+
+internal static class Program
+{
+    private const string MutexName = @"Local\icscodesings.SoundComfort.App";
+    private const string ShowEventName = @"Local\icscodesings.SoundComfort.Show";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("es-ES");
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("es-ES");
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
+
+        if (args.Length > 0 && args[0].StartsWith("--", StringComparison.Ordinal) && args[0] != "--minimized")
+            AttachConsole(-1);  // show text output when started from a terminal
+
+        // Administrator commands (installer, uninstaller, "Dispositivos"): no window at all.
+        if (args.Length > 0 && args[0] == RegistrarCommand.Switch) return Elevation.RunHere(args);
+        if (args.Contains("--selftest")) return SelfTest.Run(args);
+        string? resultFile = ArgAfter(args, "--result");
+        if (args.Contains(Setup.InstallSwitch)) return Setup.InstallElevated(resultFile);
+        if (args.Contains(Setup.UninstallElevatedSwitch)) return Setup.UninstallElevated(resultFile);
+        if (args.Contains(Setup.UninstallSwitch)) return Setup.Uninstall();
+
+        // Run as "SoundComfort-Setup.exe" (outside Program Files): show the one-button installer.
+        if (!Setup.RunningFromInstallDir && Setup.HasEmbeddedEffect && !args.Contains("--portable"))
+            return RunSetup();
+
+        using var mutex = new Mutex(true, MutexName, out bool first);
+        if (!first)
+        {
+            // Already running: bring the existing window to the front.
+            try { using var ev = EventWaitHandle.OpenExisting(ShowEventName); ev.Set(); } catch (Exception) { }
+            return 0;
+        }
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Error: " + e.ExceptionObject);
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Log.Write("Error: " + e.Exception);
+            MessageBox.Show("Algo ha fallado en la ventana de SoundComfort, pero el sonido sigue procesándose.\n\n" + e.Exception.Message,
+                            "SoundComfort", MessageBoxButton.OK, MessageBoxImage.Warning);
+            e.Handled = true;
+        };
+
+        var store = SettingsStore.ForCurrentUser();
+        using var effect = new EffectConnection();
+        var model = new ControlModel(effect, store);
+        store.TrySaveEffectSettings(model.Settings);  // the effect reads these when the app is closed
+        if (model.Config.StartWithWindows) Autostart.Apply(true);
+
+        var window = new MainWindow(model, new WindowsRegistry(), a => Elevation.RunRegistrarAsync(a));
+        bool exiting = false, toldAboutTray = false;
+        TrayIcon? tray = null;
+
+        void Exit()
+        {
+            exiting = true;
+            model.Flush(force: true);
+            window.StopTimer();
+            tray?.Dispose();
+            window.Close();
+            app.Shutdown();
+        }
+
+        tray = new TrayIcon(model, () => window.Dispatcher.Invoke(window.ShowFromTray), () => window.Dispatcher.Invoke(Exit));
+        window.Closing += (_, e) =>
+        {
+            if (exiting) return;
+            e.Cancel = true;  // closing the window keeps SoundComfort in the tray
+            model.Flush(force: true);
+            window.Hide();
+            if (!toldAboutTray)
+            {
+                toldAboutTray = true;
+                tray.Notify("SoundComfort sigue activo", "Lo tienes en la bandeja del sistema. Haz clic en el icono para abrirlo.");
+            }
+        };
+
+        // Global shortcut: needs a window handle even when starting hidden.
+        var hwnd = new WindowInteropHelper(window).EnsureHandle();
+        using var hotkey = new GlobalHotkey(hwnd, () =>
+        {
+            model.ToggleEnabled();
+            tray.Notify(model.Settings.Enabled ? "SoundComfort activado" : "SoundComfort desactivado",
+                        model.Settings.Enabled ? "Tu sonido vuelve a estar nivelado." : "El audio pasa sin cambios.");
+        });
+        if (!hotkey.Register(model.Config.Hotkey))
+            Log.Write($"No se pudo registrar el atajo {model.Config.Hotkey} (lo usa otro programa o no es válido).");
+
+        // Second instances ask us to show the window.
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        var listener = new Thread(() =>
+        {
+            while (showEvent.WaitOne())
+            {
+                if (exiting) return;
+                window.Dispatcher.BeginInvoke(window.ShowFromTray);
+            }
+        }) { IsBackground = true, Name = "SoundComfort.Show" };
+        listener.Start();
+
+        bool startHidden = args.Contains("--minimized") && model.Config.StartMinimized && model.Config.FirstRunCompleted;
+        if (!startHidden) window.Show();
+        app.Run();
+        return 0;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool AttachConsole(int processId);
+
+    private static string? ArgAfter(string[] args, string name)
+    {
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
+    private static int RunSetup()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var setup = new SetupWindow();
+        setup.Closed += (_, _) => app.Shutdown();
+        setup.Show();
+        app.Run();
+        if (!setup.Installed) return 1;
+        try
+        {
+            var store = SettingsStore.ForCurrentUser();
+            store.Save(store.Load() with { StartWithWindows = setup.StartWithWindows });
+            Autostart.Apply(false);  // the installed copy writes its own path on start
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Setup.InstalledExe) { UseShellExecute = true });
+        }
+        catch (Exception e) { Log.Write("Inicio tras instalar: " + e.Message); }
+        return 0;
+    }
+}
+
+/// <summary>
+/// "--selftest [carpeta]": builds the window with simulated audio, renders it to PNG images and
+/// checks the main interactions. Used by the automatic build on Windows.
+/// </summary>
+internal static class SelfTest
+{
+    private sealed class SimulatedEffect : IEffectConnection
+    {
+        private int _t;
+        public AudioSettings Last { get; private set; } = new();
+        public EffectState State => EffectState.Active;
+        public bool TryReadMeters(out SharedMeters m)
+        {
+            _t++;
+            double phase = _t / 10.0;
+            float input = (float)(-30 + 10 * Math.Sin(phase / 3) + (Math.Sin(phase * 1.7) > 0.95 ? 14 : 0));
+            float output = Last.Enabled ? (float)(Last.TargetLufs + 1.5 * Math.Sin(phase / 2)) : input + Last.BypassGainDb;
+            m = new SharedMeters
+            {
+                InputShortTermLufs = input,
+                OutputShortTermLufs = output,
+                InputMomentaryLufs = input,
+                OutputMomentaryLufs = output,
+                LevelerGainDb = output - input,
+                CompressorGainDb = input > -20 ? -4 : 0,
+                LimiterGainDb = input > -18 ? -2 : 0,
+                VoiceProbability = Math.Sin(phase / 5) > -0.2 ? 0.9f : 0.1f,
+                SampleRate = 48000,
+                Channels = 2,
+                LastUpdateMs = (ulong)Environment.TickCount64,
+            };
+            return true;
+        }
+        public void Send(AudioSettings settings) => Last = settings;
+        public void Dispose() { }
+    }
+
+    public static int Run(string[] args)
+    {
+        int idx = Array.IndexOf(args, "--selftest");
+        string outDir = idx + 1 < args.Length ? args[idx + 1] : Path.Combine(Path.GetTempPath(), "SoundComfort-selftest");
+        Directory.CreateDirectory(outDir);
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var registry = DemoRegistry();
+            var fx = new SimulatedEffect();
+            var model = new ControlModel(fx, null, new AppConfig { FirstRunCompleted = false });
+            int failures = 0;
+            var report = new System.Text.StringBuilder();
+            void Say(string line) { Console.WriteLine(line); report.AppendLine(line); }
+            void Check(bool ok, string what) { if (!ok) failures++; Say((ok ? "ok: " : "FALLO: ") + what); }
+
+            var window = new MainWindow(model, registry, a =>
+            {
+                var code = RegistrarCommand.Run(a, registry, new NoAudio(), out var msg);
+                return Task.FromResult(new Elevation.Result(code == 0, msg));
+            })
+            { Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false };
+            window.Show();
+            Pump(400);
+            Render(window, Path.Combine(outDir, "1-bienvenida.png"));
+
+            model.CompleteFirstRun();
+            window.Close();
+            window = new MainWindow(model, registry, a => Task.FromResult(new Elevation.Result(true, "ok")))
+            { Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false };
+            window.Show();
+            Pump(3500);  // let the meters and history fill
+            Render(window, Path.Combine(outDir, "2-principal.png"));
+
+            var showDevices = typeof(MainWindow).GetMethod("ShowDevices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            showDevices?.Invoke(window, null);
+            Pump(300);
+            Render(window, Path.Combine(outDir, "4-dispositivos.png"));
+            var hide = typeof(MainWindow).GetMethod("HideOverlay", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            hide?.Invoke(window, null);
+
+            model.SelectProfile(ProfileId.NightLowVolume);
+            Check(fx.Last.TargetLufs == -26f, "perfil nocturno enviado al efecto");
+            model.SetComfortLevel(8);
+            Check(fx.Last.TargetLufs == -16f && model.Settings.Profile == ProfileId.Custom, "nivel 8 = −16 LUFS y perfil personalizado");
+            model.CompareOriginal(true);
+            Check(!fx.Last.Enabled, "A/B envía el original");
+            model.CompareOriginal(false);
+            Check(fx.Last.Enabled, "A/B vuelve al procesado");
+            model.SetEnabled(false);
+            Pump(300);
+            Render(window, Path.Combine(outDir, "3-desactivado.png"));
+            model.SetEnabled(true);
+            Check(HotkeyGesture.TryParse(model.Config.Hotkey, out _), "atajo por defecto válido");
+
+            window.Close();
+            app.Shutdown();
+            Say(failures == 0 ? "Autoprueba superada." : $"{failures} comprobaciones fallidas.");
+            File.WriteAllText(Path.Combine(outDir, "resultado.txt"), report.ToString());
+            return failures == 0 ? 0 : 1;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine("FALLO: " + e);
+            try { File.WriteAllText(Path.Combine(outDir, "resultado.txt"), "FALLO: " + e); } catch (Exception) { }
+            return 1;
+        }
+    }
+
+    private sealed class NoAudio : IAudioServiceControl { public void Restart() { } }
+
+    private static MemoryRegistry DemoRegistry()
+    {
+        var r = new MemoryRegistry();
+        void Device(string id, string name, string adapter, bool isDefault)
+        {
+            var key = $@"{EffectRegistrar.RenderRoot}\{id}";
+            r.Set(key, "DeviceState", RegValue.Dword(1));
+            r.Set(key + @"\Properties", EffectRegistrar.FriendlyName, RegValue.Str(name));
+            r.Set(key + @"\Properties", EffectRegistrar.AdapterName, RegValue.Str(adapter));
+            if (isDefault)
+            {
+                var t = new byte[16];
+                BitConverter.GetBytes((ushort)2026).CopyTo(t, 0);
+                BitConverter.GetBytes((ushort)1).CopyTo(t, 2);
+                BitConverter.GetBytes((ushort)1).CopyTo(t, 6);
+                r.Set(key, "Role:0", new RegValue(RegValueKind.Binary, t));
+            }
+        }
+        Device("{0.0.0.00000000}.{11111111-1111-1111-1111-111111111111}", "Altavoces", "Realtek(R) Audio", true);
+        Device("{0.0.0.00000000}.{22222222-2222-2222-2222-222222222222}", "Auriculares", "USB Audio", false);
+        return r;
+    }
+
+    private static void Pump(int ms)
+    {
+        var end = DateTime.UtcNow.AddMilliseconds(ms);
+        while (DateTime.UtcNow < end)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, new Action(() => frame.Continue = false));
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            Thread.Sleep(15);
+        }
+    }
+
+    private static void Render(Window w, string path)
+    {
+        var root = (FrameworkElement)w.Content;
+        root.Measure(new Size(w.ActualWidth, w.ActualHeight));
+        root.Arrange(new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+        var bmp = new RenderTargetBitmap((int)(w.ActualWidth * 1.5), (int)(w.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32);
+        var bg = new DrawingVisual();
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+        bmp.Render(bg);
+        bmp.Render(root);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var f = File.Create(path);
+        enc.Save(f);
+        Console.WriteLine("captura: " + path);
+    }
+}

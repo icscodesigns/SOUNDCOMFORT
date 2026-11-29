@@ -1,0 +1,58 @@
+# SoundComfort - build and test on Windows, then publish SoundComfort-Setup.exe.
+# Author: icscodesings
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Motor y efecto (MSVC)
+        run: |
+          cmake -S . -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-win
+
+      - name: Pruebas del motor
+        run: build-win\sc_tests.exe
+
+      - name: Prueba de carga del efecto
+        run: build-win\apo\sc_apo_host_test.exe build-win\apo\SoundComfortApo.dll
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Pruebas de la app
+        run: dotnet test app\SoundComfort.Core.Tests -c Release
+
+      - name: Publicar SoundComfort-Setup.exe
+        run: >
+          dotnet publish app\SoundComfort.App -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:ApoDllPath=${{ github.workspace }}\build-win\apo\SoundComfortApo.dll -o publish
+
+      - name: Autoprueba de la interfaz (capturas)
+        shell: pwsh
+        run: |
+          Rename-Item publish\SoundComfort.exe SoundComfort-Setup.exe
+          $p = Start-Process publish\SoundComfort-Setup.exe -ArgumentList '--selftest', "$PWD\capturas" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundComfort-Setup
+          path: publish/SoundComfort-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas/

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The interface is written in C# only (no XAML), so it can also be compiled outside Windows. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SoundComfort</AssemblyName>
+    <RootNamespace>SoundComfort.App</RootNamespace>
+    <ApplicationIcon>Assets\SoundComfort.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Authors>icscodesings</Authors>
+    <Company>icscodesings</Company>
+    <Product>SoundComfort</Product>
+    <Copyright>Copyright (c) icscodesings</Copyright>
+    <Version>0.1.0</Version>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SoundComfort.Core\SoundComfort.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\SoundComfort.png" LogicalName="SoundComfort.App.Assets.SoundComfort.png" />
+  </ItemGroup>
+  <!-- The audio effect DLL travels inside the executable, so one file installs everything. -->
+  <PropertyGroup>
+    <ApoDllPath Condition="'$(ApoDllPath)' == ''">$(MSBuildThisFileDirectory)..\..\build-win\apo\SoundComfortApo.dll</ApoDllPath>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(ApoDllPath)')">
+    <EmbeddedResource Include="$(ApoDllPath)" LogicalName="SoundComfort.App.SoundComfortApo.dll" Link="SoundComfortApo.dll" />
+  </ItemGroup>
+</Project>

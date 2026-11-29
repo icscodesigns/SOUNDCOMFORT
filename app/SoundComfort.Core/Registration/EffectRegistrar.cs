@@ -109,8 +109,23 @@ public sealed class EffectRegistrar
         };
     }
 
-    /// <summary>Global setting that lets the audio engine load effects not signed by Microsoft.</summary>
-    public void EnsureGlobalPolicy() => _reg.Set(AudioPolicyKey, "DisableProtectedAudioDG", RegValue.Dword(1));
+    public const string AppRoot = @"SOFTWARE\SoundComfort";
+    private const string PolicyValue = "DisableProtectedAudioDG";
+    private const string PolicyBackup = "DisableProtectedAudioDG.Original";
+
+    /// <summary>
+    /// Global setting that lets the audio engine load effects not signed by Microsoft.
+    /// The value it had before is remembered once and restored by <see cref="UninstallAll"/>.
+    /// </summary>
+    public void EnsureGlobalPolicy()
+    {
+        if (_reg.Get(AppRoot, PolicyBackup) is null)
+        {
+            var original = _reg.Get(AudioPolicyKey, PolicyValue);
+            _reg.Set(AppRoot, PolicyBackup, original is null ? RegValue.Str("absent") : original);
+        }
+        _reg.Set(AudioPolicyKey, PolicyValue, RegValue.Dword(1));
+    }
 
     public void Install(string endpointId, InstallMode mode = InstallMode.Auto)
     {
@@ -175,6 +190,12 @@ public sealed class EffectRegistrar
     {
         foreach (var id in _reg.SubKeys(RenderRoot)) Uninstall(id);
         _reg.DeleteKey(BackupRoot);
+        if (_reg.Get(AppRoot, PolicyBackup) is RegValue original)
+        {
+            if (original.Kind == RegValueKind.String) _reg.Delete(AudioPolicyKey, PolicyValue);
+            else _reg.Set(AudioPolicyKey, PolicyValue, original);
+            _reg.Delete(AppRoot, PolicyBackup);
+        }
     }
 
     /// <summary>Re-applies the effect where a driver or Windows update removed it. Returns repaired ids.</summary>

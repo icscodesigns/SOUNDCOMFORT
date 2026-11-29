@@ -183,3 +183,36 @@ public class RegistrarTests
         return string.Join("\n", parts);
     }
 }
+
+public class GlobalPolicyTests
+{
+    private static MemoryRegistry Machine()
+    {
+        var r = new MemoryRegistry();
+        r.Set($@"{EffectRegistrar.RenderRoot}\{{X}}", "DeviceState", RegValue.Dword(1));
+        return r;
+    }
+
+    [Fact]
+    public void PolicyIsRemovedWhenItDidNotExist()
+    {
+        var reg = Machine();
+        var r = new EffectRegistrar(reg);
+        r.Install("{X}");
+        Assert.Equal(1, reg.Get(EffectRegistrar.AudioPolicyKey, "DisableProtectedAudioDG")!.Data);
+        r.UninstallAll();
+        Assert.Null(reg.Get(EffectRegistrar.AudioPolicyKey, "DisableProtectedAudioDG"));
+    }
+
+    [Fact]
+    public void PolicyKeepsTheUsersOriginalValue()
+    {
+        var reg = Machine();
+        reg.Set(EffectRegistrar.AudioPolicyKey, "DisableProtectedAudioDG", RegValue.Dword(0));
+        var r = new EffectRegistrar(reg);
+        r.Install("{X}");
+        r.Install("{X}", InstallMode.Alternative);  // second install must not overwrite the saved original
+        r.UninstallAll();
+        Assert.Equal(0, reg.Get(EffectRegistrar.AudioPolicyKey, "DisableProtectedAudioDG")!.Data);
+    }
+}
