@@ -289,13 +289,17 @@ internal sealed class MainWindow : Window
         minus.Click += () => _model.SetComfortLevel(_model.ComfortLevel - 0.5f);
         var plus = RoundButton(Theme.IconAdd, "Subir nivel");
         plus.Click += () => _model.SetComfortLevel(_model.ComfortLevel + 0.5f);
-        var dialRow = Theme.Row(minus, _dial.With(d => d.Margin = new Thickness(4, 0, 4, 0)), plus);
-        dialRow.HorizontalAlignment = HorizontalAlignment.Center;
-        dialRow.Margin = new Thickness(0, 12, 0, 0);
+        // The dial alone on its line (tiles can be narrow); − and + flank the caption below it.
+        _dial.HorizontalAlignment = HorizontalAlignment.Center;
+        _dial.Margin = new Thickness(0, 10, 0, 0);
+        var dialRow = (UIElement)_dial;
         minus.VerticalAlignment = plus.VerticalAlignment = VerticalAlignment.Center;
-
-        var caption = Theme.Label("Nivel de confort", 13, Theme.Text, FontWeights.SemiBold);
+        var captionText = Theme.Label("Nivel de confort", 13, Theme.Text, FontWeights.SemiBold);
+        captionText.VerticalAlignment = VerticalAlignment.Center;
+        captionText.Margin = new Thickness(14, 0, 14, 0);
+        var caption = Theme.Row(minus, captionText, plus);
         caption.HorizontalAlignment = HorizontalAlignment.Center;
+        caption.Margin = new Thickness(0, 4, 0, 4);
         var hint = Help(Setting.Comfort);
         hint.TextAlignment = TextAlignment.Center;
         hint.HorizontalAlignment = HorizontalAlignment.Center;
@@ -339,6 +343,14 @@ internal sealed class MainWindow : Window
         _savePreset.Click += SavePreset;
         var saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), _presetName } };
 
+        // Placeholder shown while the name box is empty.
+        var placeholder = Theme.Label("Nombre para tus ajustes actuales…", 13, Theme.TextFaint);
+        placeholder.IsHitTestVisible = false;
+        placeholder.VerticalAlignment = VerticalAlignment.Center;
+        placeholder.Margin = new Thickness(11, 0, 0, 0);
+        _presetName.TextChanged += (_, _) => placeholder.Visibility = _presetName.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var nameBox = new Grid { Children = { _presetName, placeholder } };
+        saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), nameBox } };
         _userChips.Margin = new Thickness(0, 0, 0, 4);
         _presetHint.Margin = new Thickness(0, 6, 0, 0);
         RebuildUserPresets();
@@ -413,8 +425,15 @@ internal sealed class MainWindow : Window
         _compare.Padding = new Thickness(12, 6, 14, 6);
         _compare.Margin = new Thickness(0, -6, 0, 6);
         _compare.Margin = new Thickness(0, -8, 0, -6);
-        _graph.Height = 96;
-        return Tile("Ahora mismo", Theme.IconPlay, Theme.Column(grid, pills, _graph, legend), _compare);
+        // The graph takes whatever height the row gives the tile (rows are as tall as their tallest tile).
+        _graph.Height = double.NaN;
+        _graph.MinHeight = 96;
+        var body = new DockPanel();
+        foreach (var top in new UIElement[] { grid, pills }) { DockPanel.SetDock(top, Dock.Top); body.Children.Add(top); }
+        DockPanel.SetDock(legend, Dock.Bottom);
+        body.Children.Add(legend);
+        body.Children.Add(_graph);
+        return Tile("Ahora mismo", Theme.IconPlay, body, _compare);
     }
 
     private UIElement BuildRecordTile()
