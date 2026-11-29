@@ -137,7 +137,7 @@ bool Engine::dialogueRecent() const {
 void Engine::updateLeveler() {
     const double shortL = inMeter_.shortTermLufs();
     const double momL = inMeter_.momentaryLufs();
-    if (shortL < -55.0 && momL < -55.0) return;  // silence: hold the current gain
+    if (shortL < -65.0 && momL < -65.0) return;  // silence: hold the current gain
 
     // Dialogue counts as present during short gaps between words too (the detector dips
     // between syllables); otherwise the reference falls back to the 3 s loudness, which
@@ -155,12 +155,13 @@ void Engine::updateLeveler() {
     }
     // Fraction of the loudness error that is corrected: 50 % at intensity 0, 100 % at 1.
     // Dialogue is always corrected strongly: it is the reference the user listens for.
-    double k = 0.75 + 0.25 * params_.intensity;
+    double k = 0.8 + 0.2 * params_.intensity;
     if (voiceNow) k = std::max(k, 0.9 + 0.1 * static_cast<double>(params_.dialog));
-    const double maxUp = 12.0 + 12.0 * params_.intensity, maxDown = 24.0;
+    // Real films played at low app volume measured -48/-50 LUFS in quiet scenes: allow up to ~+30 dB.
+    const double maxUp = 18.0 + 14.0 * params_.intensity, maxDown = 24.0;
     double g = std::clamp(k * (params_.targetLufs - measured), -maxDown, maxUp);
     // Pause protection: never raise the gain in a gap between sounds (unless someone speaks).
-    const bool pause = momL < -50.0 || (!voiceNow && momL < shortL - 12.0);
+    const bool pause = momL < -62.0 || (!voiceNow && momL < shortL - 12.0);
     if (pause && g > levelerTargetDb_) g = levelerTargetDb_;
     levelerTargetDb_ = g;
 }
@@ -282,8 +283,8 @@ void Engine::processChunk(float* x, int n) {
     const bool down = diff < 0;
     // Recover faster when dialogue is present so that speech after an action scene comes back quickly.
     const bool voice = dialogueRecent();
-    const double tau = down ? 0.6 : (voice ? 0.5 : 2.0);
-    const double maxRate = down ? 15.0 : (voice ? 12.0 : 5.0);  // dB per second
+    const double tau = down ? 0.6 : (voice ? 0.5 : 1.5);
+    const double maxRate = down ? 15.0 : (voice ? 12.0 : 7.0);  // dB per second
     double step = diff * (1.0 - std::exp(-dt / tau));
     step = std::clamp(step, -maxRate * dt, maxRate * dt);
     const float g0 = dbToLin(static_cast<float>(levelerGainDb_));

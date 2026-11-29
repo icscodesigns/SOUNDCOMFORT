@@ -459,6 +459,21 @@ TEST(dialogue_after_action_recovers_quickly) {
     CHECK(std::abs(later - act) < 4.0, "action %.1f vs dialogue %.1f LUFS", act, later);
 }
 
+// Measured on a real PC: quiet film scenes arrived at about -49 LUFS (low app volume) and the
+// gain stopped at +16 dB, leaving the dialogue 10-14 dB under the comfort zone.
+TEST(very_quiet_content_still_reaches_target) {
+    const int fs = 48000, ch = 2;
+    auto x = monoToChannels(musicMono(fs, 30), ch, false);
+    scaleToLufs(x, fs, ch, -48);
+    Engine e;
+    e.prepare(fs, ch, 480);
+    e.setParams(profileParams(Profile::CinemaBalanced));
+    runEngine(e, x);
+    const double out = measureLufs(slice(x, ch, fs * 15, fs * 15), fs, ch);
+    std::printf("    -48 LUFS -> %.1f LUFS\n", out);
+    CHECK(std::abs(out - (-20.0)) < 3.0, "very quiet content reaches %.1f LUFS (target -20)", out);
+}
+
 // ---------------------------------------------------------------------------
 // Performance
 
