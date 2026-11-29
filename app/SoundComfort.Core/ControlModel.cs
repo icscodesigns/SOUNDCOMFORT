@@ -31,6 +31,9 @@ public sealed class ControlModel
 
     public event Action? SettingsChanged;
 
+    /// <summary>Time source (replaceable in tests).</summary>
+    public Func<DateTime> Clock { get; set; } = () => DateTime.Now;
+
     public AppConfig Config => _config;
     public AudioSettings Settings => _config.Current;
 
@@ -45,6 +48,30 @@ public sealed class ControlModel
     public int HistoryHead { get; private set; }
 
     private static float[] Fill(float[] a, float v) { Array.Fill(a, v); return a; }
+
+    // ---- volume log -------------------------------------------------------------------------
+
+    /// <summary>The running volume log, or null.</summary>
+    public VolumeRecorder? Recorder { get; private set; }
+    public event Action? RecordingChanged;
+
+    public void StartRecording(VolumeRecorder recorder)
+    {
+        StopRecording();
+        Recorder = recorder;
+        RecordingChanged?.Invoke();
+    }
+
+    public void StopRecording()
+    {
+        if (Recorder is null) return;
+        Recorder.Dispose();
+        Recorder = null;
+        RecordingChanged?.Invoke();
+    }
+
+    /// <summary>"alto" or "bajo": the user felt this moment was too loud or too quiet.</summary>
+    public void MarkRecording(string label) => Recorder?.Mark(label);
 
     // ---- user actions -----------------------------------------------------------------------
 
@@ -152,6 +179,12 @@ public sealed class ControlModel
             ? m.OutputShortTermLufs - m.InputShortTermLufs
             : 0f;
         if (!float.IsFinite(total) || m.InputShortTermLufs < -60f) total = 0f;
+        if (Recorder is { } rec)
+        {
+            var now = Clock();
+            rec.Sample(now, state, m, Settings);
+            if (rec.Expired(now)) StopRecording();
+        }
         var status = StatusText.Describe(state, m, ComparingOriginal ? Settings with { Enabled = false, BypassGainDb = _abGainDb == 0 ? 0.001f : _abGainDb } : Settings);
         return new MeterSnapshot(state, m, status, total, live && m.VoiceProbability > 0.6f);
     }

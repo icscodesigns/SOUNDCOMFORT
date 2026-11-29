@@ -74,6 +74,7 @@ internal static class Program
         void Exit()
         {
             exiting = true;
+            model.StopRecording();
             model.Flush(force: true);
             window.StopTimer();
             tray?.Dispose();
@@ -105,6 +106,17 @@ internal static class Program
         });
         if (!hotkey.Register(model.Config.Hotkey))
             Log.Write($"No se pudo registrar el atajo {model.Config.Hotkey} (lo usa otro programa o no es válido).");
+
+        // While a volume log is running, Ctrl+Alt+Up/Down mark "too loud"/"too quiet" from anywhere
+        // (for example a full-screen film in the browser).
+        using var markLoud = new GlobalHotkey(hwnd, () => { model.MarkRecording("alto"); tray.Notify("Marcado: muy alto", "Anotado en el registro de volumen."); }, 0x5344);
+        using var markQuiet = new GlobalHotkey(hwnd, () => { model.MarkRecording("bajo"); tray.Notify("Marcado: muy bajo", "Anotado en el registro de volumen."); }, 0x5345);
+        model.RecordingChanged += () => window.Dispatcher.BeginInvoke(() =>
+        {
+            if (model.Recorder is null) { markLoud.Unregister(); markQuiet.Unregister(); return; }
+            if (!markLoud.Register("Ctrl+Alt+Up") || !markQuiet.Register("Ctrl+Alt+Down"))
+                Log.Write("No se pudieron registrar los atajos de marcas Ctrl+Alt+Flechas (los usa otro programa).");
+        });
 
         // Second instances ask us to show the window.
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);

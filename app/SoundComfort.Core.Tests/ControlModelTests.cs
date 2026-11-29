@@ -256,3 +256,67 @@ public class SettingHelpTests
         }
     }
 }
+
+public class VolumeRecorderTests
+{
+    [Fact]
+    public void ArrowShortcutsForMarksParse()
+    {
+        Assert.True(HotkeyGesture.TryParse("Ctrl+Alt+Up", out var up));
+        Assert.Equal(0x26u, up.VirtualKey);
+        Assert.True(HotkeyGesture.TryParse("Ctrl+Alt+Abajo", out var down));
+        Assert.Equal(0x28u, down.VirtualKey);
+    }
+
+    [Fact]
+    public void WritesRowsMarksAndSettings()
+    {
+        var sw = new StringWriter();
+        var t0 = new DateTime(2026, 11, 29, 20, 0, 0);
+        var rec = new VolumeRecorder(sw, t0);
+        var m = new SharedMeters { InputShortTermLufs = -31.25f, OutputShortTermLufs = -20f, VoiceProbability = 0.9f };
+        var s = Profiles.Get(ProfileId.CinemaBalanced);
+        rec.Sample(t0, EffectState.Active, m, s);
+        rec.Sample(t0.AddMilliseconds(100), EffectState.Active, m, s);   // too soon: skipped
+        rec.Mark("bajo");
+        rec.Sample(t0.AddMilliseconds(150), EffectState.Active, m, s);   // a mark is written at once
+        rec.Sample(t0.AddMilliseconds(400), EffectState.Active, m, s);
+        rec.Dispose();
+        var lines = sw.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd('\r')).ToArray();
+        Assert.Equal(VolumeRecorder.Header, lines[2]);
+        var rows = lines.Skip(3).ToArray();
+        Assert.Equal(3, rows.Length);
+        Assert.Equal(3, rec.Rows);
+        Assert.Equal(1, rec.Marks);
+        var cols = VolumeRecorder.Header.Split(',').Length;
+        Assert.All(rows, r => Assert.Equal(cols, r.Split(',').Length));
+        Assert.EndsWith(",bajo", rows[1]);
+        Assert.Contains(",-31.3,", rows[0]);   // invariant decimal point
+        Assert.Contains(",CinemaBalanced,", rows[0]);
+        Assert.EndsWith(",", rows[2]);
+    }
+
+    [Fact]
+    public void ModelRecordsWhileRefreshingAndStops()
+    {
+        var fx = new FakeEffect();
+        var m = new ControlModel(fx, null);
+        var now = new DateTime(2026, 11, 29, 20, 0, 0);
+        m.Clock = () => now;
+        var sw = new StringWriter();
+        int changes = 0;
+        m.RecordingChanged += () => changes++;
+        m.StartRecording(new VolumeRecorder(sw, now));
+        m.Refresh();
+        now = now.AddSeconds(1);
+        m.MarkRecording("alto");
+        m.Refresh();
+        Assert.Equal(2, m.Recorder!.Rows);
+        now = now + VolumeRecorder.MaxDuration;
+        m.Refresh();
+        Assert.Null(m.Recorder);
+        Assert.Equal(2, changes);
+        Assert.Contains(",alto", sw.ToString());
+    }
+}
+

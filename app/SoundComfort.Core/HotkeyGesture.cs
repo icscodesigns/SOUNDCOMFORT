@@ -23,6 +23,8 @@ public readonly record struct HotkeyGesture(uint Modifiers, uint VirtualKey)
             if (vk != 0) return false;  // two keys
             var k = raw.ToUpperInvariant();
             if (k.Length == 1 && (char.IsAsciiLetterUpper(k[0]) || char.IsAsciiDigit(k[0]))) vk = k[0];
+            else if (k is "UP" or "ARRIBA") vk = 0x26;
+            else if (k is "DOWN" or "ABAJO") vk = 0x28;
             else if (k.Length is 2 or 3 && k[0] == 'F' && int.TryParse(k[1..], out int f) && f is >= 1 and <= 24) vk = (uint)(0x70 + f - 1);
             else return false;
         }

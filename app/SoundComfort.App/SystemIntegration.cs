@@ -34,13 +34,15 @@ internal static class Autostart
 /// <summary>Registers one system-wide shortcut on a window and reports when it is pressed.</summary>
 internal sealed class GlobalHotkey : IDisposable
 {
-    private const int WmHotkey = 0x0312, Id = 0x5343;
+    private const int WmHotkey = 0x0312;
+    private readonly int Id;
     private readonly HwndSource _source;
     private readonly Action _pressed;
     private bool _registered;
 
-    public GlobalHotkey(IntPtr hwnd, Action pressed)
+    public GlobalHotkey(IntPtr hwnd, Action pressed, int id = 0x5343)
     {
+        Id = id;
         _source = HwndSource.FromHwnd(hwnd);
         _pressed = pressed;
         _source.AddHook(Hook);
@@ -55,7 +57,7 @@ internal sealed class GlobalHotkey : IDisposable
         return _registered;
     }
 
-    private void Unregister()
+    public void Unregister()
     {
         if (_registered) UnregisterHotKey(_source.Handle, Id);
         _registered = false;

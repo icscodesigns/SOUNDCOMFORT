@@ -72,6 +72,15 @@ internal sealed class MainWindow : Window
         _help.TryGetValue(k, out var t) ? t : _help[k] = Theme.Label("", 11, Theme.TextMuted).With(x => x.LineHeight = 15);
 
     private readonly ActionButton _compare = new("Mantén para oír el original", ButtonKind.Normal, Theme.IconHeadphones);
+    // Volume log for tuning the presets.
+    private readonly ActionButton _record = new("Grabar registro", ButtonKind.Normal, "\uE7C8");
+    private readonly ActionButton _markLoud = new("Muy alto", ButtonKind.Chip);
+    private readonly ActionButton _markQuiet = new("Muy bajo", ButtonKind.Chip);
+    private readonly ActionButton _openLogs = new("Ver registros", ButtonKind.Ghost);
+    private readonly TextBlock _recordStatus = Theme.Label("", 11, Theme.TextMuted);
+    internal static string LogsFolder => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "SoundComfort", "Registros");
+
     private readonly ActionButton _devicesButton = new("Dispositivos", ButtonKind.Ghost, Theme.IconSettings);
 
     // Overlay (devices, welcome).
@@ -350,7 +359,72 @@ internal sealed class MainWindow : Window
         head.Children.Add(_compare);
         head.Children.Add(Theme.Heading("Ahora mismo").With(h => h.VerticalAlignment = VerticalAlignment.Center));
         _graph.Height = 84;
-        return Theme.CardBox(Theme.Column(head, grid, pills, _graph, legend), new Thickness(20, 18, 20, 16));
+        return Theme.CardBox(Theme.Column(head, grid, pills, _graph, legend, BuildRecordRow()), new Thickness(20, 18, 20, 16));
+    }
+
+    private UIElement BuildRecordRow()
+    {
+        _record.ToolTip = "Guarda cada 0,2 s lo que entra, lo que sale y los ajustes, para afinar los perfiles";
+        _markLoud.ToolTip = "Marca este momento como demasiado alto (también Ctrl+Alt+Flecha arriba mientras grabas)";
+        _markQuiet.ToolTip = "Marca este momento como demasiado bajo (también Ctrl+Alt+Flecha abajo mientras grabas)";
+        _openLogs.ToolTip = "Abre la carpeta Documentos\\SoundComfort\\Registros";
+        _record.Click += ToggleRecording;
+        _markLoud.Click += () => { _model.MarkRecording("alto"); UpdateRecordRow(); };
+        _markQuiet.Click += () => { _model.MarkRecording("bajo"); UpdateRecordRow(); };
+        _openLogs.Click += () =>
+        {
+            System.IO.Directory.CreateDirectory(LogsFolder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{LogsFolder}\"") { UseShellExecute = true });
+        };
+        _model.RecordingChanged += () => Dispatcher.BeginInvoke(UpdateRecordRow);
+        foreach (var b in new[] { _record, _markLoud, _markQuiet, _openLogs }) b.Margin = new Thickness(0, 0, 8, 6);
+        var buttons = new WrapPanel { Children = { _record, _markLoud, _markQuiet, _openLogs } };
+        _recordStatus.Margin = new Thickness(0, 0, 0, 0);
+        UpdateRecordRow();
+        return new StackPanel
+        {
+            Margin = new Thickness(0, 14, 0, 0),
+            Children = { Theme.Heading("Registro de volumen").With(h => h.Margin = new Thickness(0, 0, 0, 8)), buttons, _recordStatus },
+        };
+    }
+
+    private void ToggleRecording()
+    {
+        if (_model.Recorder is not null)
+        {
+            var path = _model.Recorder.Path;
+            _model.StopRecording();
+            _recordStatus.Text = $"Guardado en {path}. Envíamelo para afinar los perfiles.";
+            return;
+        }
+        try
+        {
+            _model.StartRecording(VolumeRecorder.Create(LogsFolder, DateTime.Now));
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            _recordStatus.Text = "No se pudo crear el registro: " + e.Message;
+        }
+    }
+
+    private void UpdateRecordRow()
+    {
+        var rec = _model.Recorder;
+        bool on = rec is not null;
+        _record.Text = on ? "Detener registro" : "Grabar registro";
+        _record.IsSelected = on;
+        _markLoud.IsEnabled = on;
+        _markQuiet.IsEnabled = on;
+        if (on)
+        {
+            var t = rec!.Elapsed(DateTime.Now);
+            _recordStatus.Text = $"Grabando {(int)t.TotalMinutes:00}:{t.Seconds:00} · {rec.Marks} marca{(rec.Marks == 1 ? "" : "s")}. " +
+                                 "Marca con los botones o con Ctrl+Alt+↑ / Ctrl+Alt+↓ aunque estés en pantalla completa.";
+        }
+        else if (!_recordStatus.Text.StartsWith("Guardado") && !_recordStatus.Text.StartsWith("No se pudo"))
+        {
+            _recordStatus.Text = "Graba mientras ves una película y marca los momentos que suenen demasiado altos o bajos.";
+        }
     }
 
     private static void AddMeterRow(Grid grid, int row, string label, LevelMeter meter, TextBlock value)
@@ -532,7 +606,11 @@ internal sealed class MainWindow : Window
     {
         _model.Flush();
         if (DateTime.UtcNow >= _nextDeviceCheck) RefreshDevices();
-        if (IsVisible && WindowState != WindowState.Minimized) RefreshMeters();
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            RefreshMeters();
+            if (_model.Recorder is not null && DateTime.UtcNow.Millisecond < 100) UpdateRecordRow();
+        }
         else _lastState = _model.Refresh().State;  // keep the history going while hidden
     }
 
