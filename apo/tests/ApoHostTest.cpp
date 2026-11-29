@@ -63,7 +63,8 @@ public:
     STDMETHODIMP IsEqual(IAudioMediaType* other, DWORD* flags) override {
         UNCOMPRESSEDAUDIOFORMAT o{};
         other->GetUncompressedAudioFormat(&o);
-        *flags = std::memcmp(&o, &fmt_, sizeof(o)) == 0 ? 0xF : 0x1;
+        // Like the real engine: only format-type and format-data bits (0x2, 0x4) exist.
+        *flags = std::memcmp(&o, &fmt_, sizeof(o)) == 0 ? 0x6 : 0x2;
         return S_OK;
     }
     const WAVEFORMATEX* STDMETHODCALLTYPE GetAudioFormat() override { return &wf_; }
@@ -118,11 +119,15 @@ int main(int argc, char** argv) {
     EXPECT(SUCCEEDED(apo->Initialize(0, nullptr)), "Initialize");
 
     // Format negotiation.
-    FakeMediaType f48(kFloat, 2, 48000, 4), pcm(kPcm, 2, 48000, 2), f44(kFloat, 2, 44100, 4);
+    FakeMediaType f48(kFloat, 2, 48000, 4), pcm(kPcm, 2, 48000, 2), f44(kFloat, 2, 44100, 4), f48b(kFloat, 2, 48000, 4);
     IAudioMediaType* supported = nullptr;
     EXPECT(apo->IsInputFormatSupported(nullptr, &f48, &supported) == S_OK && supported == &f48, "float accepted");
     EXPECT(FAILED(apo->IsInputFormatSupported(nullptr, &pcm, &supported)), "PCM rejected");
     EXPECT(apo->IsOutputFormatSupported(&f48, &f44, &supported) == S_FALSE, "mismatched in/out rejected");
+    if (supported) supported->Release();
+    // The engine offers the same format as a different object: it must be accepted as is.
+    EXPECT(apo->IsOutputFormatSupported(&f48, &f48b, &supported) == S_OK && supported == &f48b, "same format accepted");
+    EXPECT(apo->IsInputFormatSupported(&f48b, &f48, &supported) == S_OK && supported == &f48, "same format accepted (input)");
 
     // Lock like the engine: one 10 ms input and output connection, in place.
     const UINT32 frames = 480;

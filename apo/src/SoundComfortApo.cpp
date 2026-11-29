@@ -101,11 +101,13 @@ STDMETHODIMP SoundComfortApo::IsInputFormatSupported(IAudioMediaType* pOpposite,
     *ppSupported = nullptr;
     HRESULT hr = CheckFormat(pRequested);
     if (FAILED(hr)) return hr;
-    if (pOpposite) {
-        // In-place effect: input and output must be identical.
-        DWORD flags = 0;
-        if (FAILED(pOpposite->IsEqual(pRequested, &flags)) ||
-            (flags & (0x1 | 0x2 | 0x4)) != (0x1 | 0x2 | 0x4)) {  // major type, format, data equal
+    if (pOpposite && pOpposite != pRequested) {
+        // In-place effect: input and output must have the same sample format, rate and channels.
+        // Compared field by field: IsEqual() flag sets differ between Windows versions.
+        UNCOMPRESSEDAUDIOFORMAT a{}, b{};
+        if (SUCCEEDED(pOpposite->GetUncompressedAudioFormat(&a)) && SUCCEEDED(pRequested->GetUncompressedAudioFormat(&b)) &&
+            !(a.guidFormatType == b.guidFormatType && a.dwSamplesPerFrame == b.dwSamplesPerFrame &&
+              a.dwBytesPerSampleContainer == b.dwBytesPerSampleContainer && a.fFramesPerSecond == b.fFramesPerSecond)) {
             pOpposite->AddRef();
             *ppSupported = pOpposite;
             return S_FALSE;
