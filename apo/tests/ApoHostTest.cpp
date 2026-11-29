@@ -82,6 +82,18 @@ double peakDb(const std::vector<float>& v) {
     return 20 * std::log10(std::max(p, 1e-9f));
 }
 
+// Minimal controlling object, like the audio engine's wrapper that aggregates every APO.
+struct FakeOuter final : IUnknown {
+    IUnknown* inner = nullptr;
+    LONG refs = 1;
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
+        if (riid == __uuidof(IUnknown)) { *ppv = this; AddRef(); return S_OK; }
+        return inner ? inner->QueryInterface(riid, ppv) : E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&refs); }
+    STDMETHODIMP_(ULONG) Release() override { return InterlockedDecrement(&refs); }
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -102,6 +114,35 @@ int main(int argc, char** argv) {
     IAudioProcessingObject* apo = nullptr;
     EXPECT(SUCCEEDED(factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject), reinterpret_cast<void**>(&apo))),
            "CreateInstance");
+    {
+        // Aggregation, as audiodg.exe does it: only IUnknown may be requested, and interfaces
+        // obtained from the inner object must delegate their reference counting to the outer.
+        FakeOuter outer;
+        void* bad = nullptr;
+        EXPECT(factory->CreateInstance(&outer, __uuidof(IAudioProcessingObject), &bad) == CLASS_E_NOAGGREGATION,
+               "aggregation asks for IUnknown only");
+        EXPECT(SUCCEEDED(factory->CreateInstance(&outer, __uuidof(IUnknown), reinterpret_cast<void**>(&outer.inner))) &&
+                   outer.inner,
+               "aggregated CreateInstance");
+        if (outer.inner) {
+            IAudioProcessingObject* agg = nullptr;
+            EXPECT(SUCCEEDED(outer.QueryInterface(__uuidof(IAudioProcessingObject), reinterpret_cast<void**>(&agg))),
+                   "aggregated IAudioProcessingObject");
+            if (agg) {
+                const LONG before = outer.refs;
+                agg->AddRef();
+                EXPECT(outer.refs == before + 1, "aggregated AddRef goes to the outer object");
+                agg->Release();
+                IUnknown* back = nullptr;
+                agg->QueryInterface(__uuidof(IUnknown), reinterpret_cast<void**>(&back));
+                EXPECT(back == &outer, "aggregated QueryInterface(IUnknown) returns the outer object");
+                if (back) back->Release();
+                EXPECT(SUCCEEDED(agg->Initialize(0, nullptr)), "aggregated Initialize");
+                agg->Release();
+            }
+            outer.inner->Release();
+        }
+    }
     factory->Release();
     IAudioProcessingObjectRT* rt = nullptr;
     IAudioProcessingObjectConfiguration* cfg = nullptr;

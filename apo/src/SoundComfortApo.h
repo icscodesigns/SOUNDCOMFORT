@@ -19,10 +19,14 @@ class SoundComfortApo final : public IAudioProcessingObject,
                               public IAudioProcessingObjectConfiguration,
                               public IAudioSystemEffects {
 public:
-    SoundComfortApo();
+    // outer: controlling unknown when the audio engine aggregates the APO (it usually does).
+    explicit SoundComfortApo(IUnknown* outer = nullptr);
     ~SoundComfortApo();
 
-    // IUnknown
+    // Non-delegating IUnknown handed to the aggregating outer object.
+    IUnknown* Inner() { return &inner_; }
+
+    // IUnknown (delegates to the controlling unknown)
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override;
     STDMETHODIMP_(ULONG) AddRef() override;
     STDMETHODIMP_(ULONG) Release() override;
@@ -58,6 +62,19 @@ private:
 
     void ApplySettingsIfChanged();
     void PublishMeters(UINT32 frames);
+
+    HRESULT NonDelegatingQueryInterface(REFIID riid, void** ppv);
+    ULONG NonDelegatingAddRef();
+    ULONG NonDelegatingRelease();
+
+    struct InnerUnknown final : IUnknown {
+        SoundComfortApo* self;
+        STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override { return self->NonDelegatingQueryInterface(riid, ppv); }
+        STDMETHODIMP_(ULONG) AddRef() override { return self->NonDelegatingAddRef(); }
+        STDMETHODIMP_(ULONG) Release() override { return self->NonDelegatingRelease(); }
+    };
+    InnerUnknown inner_;
+    IUnknown* outer_;
 
     volatile LONG refs_ = 1;
     bool locked_ = false;

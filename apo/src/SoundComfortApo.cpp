@@ -17,20 +17,26 @@ namespace {
 const GUID kFloatSubtype = {0x00000003, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71}};
 }
 
-SoundComfortApo::SoundComfortApo() { InterlockedIncrement(&g_objects); }
+SoundComfortApo::SoundComfortApo(IUnknown* outer) : outer_(outer ? outer : &inner_) {
+    inner_.self = this;
+    InterlockedIncrement(&g_objects);
+}
 SoundComfortApo::~SoundComfortApo() { InterlockedDecrement(&g_objects); }
 
-STDMETHODIMP SoundComfortApo::QueryInterface(REFIID riid, void** ppv) {
-    {
-        wchar_t iid[64] = L"";
-        StringFromGUID2(riid, iid, 64);
-        char a[64] = "";
-        WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
-        ApoLog("QueryInterface %s", a);
-    }
+STDMETHODIMP SoundComfortApo::QueryInterface(REFIID riid, void** ppv) { return outer_->QueryInterface(riid, ppv); }
+STDMETHODIMP_(ULONG) SoundComfortApo::AddRef() { return outer_->AddRef(); }
+STDMETHODIMP_(ULONG) SoundComfortApo::Release() { return outer_->Release(); }
+
+HRESULT SoundComfortApo::NonDelegatingQueryInterface(REFIID riid, void** ppv) {
+    wchar_t iid[64] = L"";
+    StringFromGUID2(riid, iid, 64);
+    char a[64] = "";
+    WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
-    if (riid == __uuidof(IUnknown) || riid == __uuidof(IAudioProcessingObject))
+    if (riid == __uuidof(IUnknown))
+        *ppv = static_cast<IUnknown*>(&inner_);  // COM aggregation rule: IUnknown is the inner one
+    else if (riid == __uuidof(IAudioProcessingObject))
         *ppv = static_cast<IAudioProcessingObject*>(this);
     else if (riid == __uuidof(IAudioProcessingObjectRT))
         *ppv = static_cast<IAudioProcessingObjectRT*>(this);
@@ -39,20 +45,17 @@ STDMETHODIMP SoundComfortApo::QueryInterface(REFIID riid, void** ppv) {
     else if (riid == __uuidof(IAudioSystemEffects))
         *ppv = static_cast<IAudioSystemEffects*>(this);
     else {
-        wchar_t iid[64] = L"";
-        StringFromGUID2(riid, iid, 64);
-        char a[64] = "";
-        WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
         ApoLog("QueryInterface %s -> E_NOINTERFACE", a);
         return E_NOINTERFACE;
     }
-    AddRef();
+    ApoLog("QueryInterface %s -> OK", a);
+    static_cast<IUnknown*>(*ppv)->AddRef();
     return S_OK;
 }
 
-STDMETHODIMP_(ULONG) SoundComfortApo::AddRef() { return InterlockedIncrement(&refs_); }
+ULONG SoundComfortApo::NonDelegatingAddRef() { return InterlockedIncrement(&refs_); }
 
-STDMETHODIMP_(ULONG) SoundComfortApo::Release() {
+ULONG SoundComfortApo::NonDelegatingRelease() {
     const ULONG r = InterlockedDecrement(&refs_);
     if (r == 0) {
         ApoLog("APO destroyed (locked=%d, blocks=%llu)", locked_ ? 1 : 0, static_cast<unsigned long long>(blocks_));

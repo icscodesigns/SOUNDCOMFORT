@@ -33,18 +33,23 @@ public:
     STDMETHODIMP_(ULONG) Release() override { return 1; }
 
     STDMETHODIMP CreateInstance(IUnknown* outer, REFIID riid, void** ppv) override {
-        if (!ppv) return E_POINTER;
-        *ppv = nullptr;
-        if (outer) return CLASS_E_NOAGGREGATION;
-        auto* apo = new (std::nothrow) SoundComfortApo();
-        if (!apo) return E_OUTOFMEMORY;
-        const HRESULT hr = apo->QueryInterface(riid, ppv);
-        apo->Release();
         wchar_t iid[64] = L"";
         StringFromGUID2(riid, iid, 64);
         char a[64] = "";
         WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
-        ApoLog("CreateInstance %s -> 0x%08lx", a, static_cast<unsigned long>(hr));
+        if (!ppv) return E_POINTER;
+        *ppv = nullptr;
+        // The audio engine aggregates APOs: then only IUnknown may be requested (COM rule).
+        if (outer && riid != __uuidof(IUnknown)) {
+            ApoLog("CreateInstance %s aggregated -> CLASS_E_NOAGGREGATION", a);
+            return CLASS_E_NOAGGREGATION;
+        }
+        auto* apo = new (std::nothrow) SoundComfortApo(outer);
+        if (!apo) return E_OUTOFMEMORY;
+        // Created with one reference on the inner unknown; hand it over or drop it.
+        const HRESULT hr = apo->Inner()->QueryInterface(riid, ppv);
+        apo->Inner()->Release();
+        ApoLog("CreateInstance %s aggregated=%d -> 0x%08lx", a, outer ? 1 : 0, static_cast<unsigned long>(hr));
         return hr;
     }
     STDMETHODIMP LockServer(BOOL lock) override {
@@ -92,7 +97,9 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
     *ppv = nullptr;
     if (clsid != kSoundComfortApoClsid) return CLASS_E_CLASSNOTAVAILABLE;
-    return g_factory.QueryInterface(riid, ppv);
+    const HRESULT hr = g_factory.QueryInterface(riid, ppv);
+    ApoLog("DllGetClassObject -> 0x%08lx", static_cast<unsigned long>(hr));
+    return hr;
 }
 
 STDAPI DllCanUnloadNow() { return (g_objects == 0 && g_locks == 0) ? S_OK : S_FALSE; }
