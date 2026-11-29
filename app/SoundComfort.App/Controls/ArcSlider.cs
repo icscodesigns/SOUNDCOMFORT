@@ -39,7 +39,7 @@ internal sealed class ArcSlider : FrameworkElement
     /// <summary>Optional marker on the arc (for example where the sound is right now).</summary>
     public double? Marker { get; set; }
     /// <summary>Size of the value text relative to the radius.</summary>
-    public double ValueScale { get; set; } = 0.42;
+    public double ValueScale { get; set; } = 0.36;
 
     /// <summary>Raised only for changes made by the user.</summary>
     public event Action<double>? ValueChanged;

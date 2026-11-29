@@ -163,7 +163,7 @@ internal sealed class MainWindow : Window
         _tiles.Add(GaugeTile("Compresión", _compression, Setting.Compression), 1, 1);
         _tiles.Add(GaugeTile("Volumen de salida", _volume, Setting.Volume), 1, 1);
         _tiles.Add(BuildPeaksTile(), 2, 2);
-        _tiles.Add(BuildRecordTile(), 4, 2);
+        _tiles.Add(BuildRecordTile(), 2, 2);
 
         _banner.Margin = new Thickness(0, 0, 0, 14);
         var content = new StackPanel { Margin = new Thickness(20, 4, 20, 24), Children = { _banner, _tiles } };
