@@ -150,14 +150,20 @@ internal sealed class MainWindow : Window
         var titleBar = BuildTitleBar();
         root.Children.Add(titleBar);
 
-        var content = _content;
-        content.Margin = new Thickness(20, 4, 20, 20);
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(380) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Dashboard: one tile per job, on a grid of 4 / 2 / 1 columns depending on the width.
+        // Order: level, profiles, live meters, then one tile per adjustment, then the log.
+        _tiles.Add(BuildLevelTile(), 1, 1);
+        _tiles.Add(BuildProfilesTile(), 1, 1);
+        _tiles.Add(BuildNowCard(), 2, 2);
+        _tiles.Add(SliderTile("Intensidad", "Para que el volumen no cambie entre escenas", Theme.IconEar, _intensity, _intensityValue, Setting.Intensity), 1, 1);
+        _tiles.Add(SliderTile("Compresión", "Para que las explosiones no sobresalten y los susurros se oigan", "\uE9E9", _compression, _compressionValue, Setting.Compression), 1, 1);
+        _tiles.Add(SliderTile("Prioridad de diálogos", "Para entender mejor las voces", Theme.IconMic, _dialog, _dialogValue, Setting.Dialog), 1, 1);
+        _tiles.Add(SliderTile("Volumen de salida", "Para bajar el volumen sin tocar el de Windows", Theme.IconSpeaker, _volume, _volumeValue, Setting.Volume), 1, 1);
+        _tiles.Add(BuildPeaksTile(), 2, 1);
+        _tiles.Add(BuildRecordTile(), 2, 1);
+
+        _banner.Margin = new Thickness(0, 0, 0, 14);
+        var content = new StackPanel { Margin = new Thickness(20, 4, 20, 20), Children = { _banner, _tiles } };
         var scroller = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
@@ -170,27 +176,6 @@ internal sealed class MainWindow : Window
         _scrollIndicator.HorizontalAlignment = HorizontalAlignment.Right;
         _scrollIndicator.Margin = new Thickness(0, 4, 4, 8);
         Grid.SetRow(_scrollIndicator, 1);
-
-        _banner.Margin = new Thickness(0, 0, 0, 16);
-        Grid.SetColumnSpan(_banner, 3);
-        content.Children.Add(_banner);
-
-        var left = _left = (FrameworkElement)BuildComfortCard();
-        Grid.SetRow(left, 1);
-        content.Children.Add(left);
-
-        var right = _right;
-        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(16) });
-        right.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var now = BuildNowCard();
-        var adjust = BuildAdjustCard();
-        Grid.SetRow(adjust, 2);
-        right.Children.Add(now);
-        right.Children.Add(adjust);
-        Grid.SetRow(right, 1);
-        Grid.SetColumn(right, 2);
-        content.Children.Add(right);
         root.Children.Add(scroller);
         root.Children.Add(_scrollIndicator);
 
@@ -207,36 +192,35 @@ internal sealed class MainWindow : Window
         return root;
     }
 
-    private readonly Grid _content = new();
-    private readonly Grid _right = new();
-    private FrameworkElement? _left;
+    private readonly TileGrid _tiles = new();
     private ActionButton? _maximize;
-    private bool? _wide;
 
-    /// <summary>Two columns on wide windows, one column (comfort first) on narrow ones.</summary>
+    /// <summary>4 columns on wide windows, 2 on medium ones and 1 on narrow ones.</summary>
     private void ApplyLayout(double width)
     {
-        if (_left is null || double.IsNaN(width)) return;
-        bool wide = width >= 980;
-        var cols = _content.ColumnDefinitions;
-        if (wide)
+        if (double.IsNaN(width)) return;
+        _tiles.Columns = width >= 1060 ? 4 : width >= 700 ? 2 : 1;
+    }
+
+    /// <summary>A tile: icon + title on top, then its content.</summary>
+    private static Border Tile(string title, string? icon, UIElement body, UIElement? headerRight = null)
+    {
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        if (headerRight is not null)
         {
-            double leftWidth = Math.Clamp((width - 40) * 0.36, 380, 480);
-            cols[0].Width = new GridLength(leftWidth);
-            cols[1].Width = new GridLength(16);
-            cols[2].Width = new GridLength(1, GridUnitType.Star);
+            DockPanel.SetDock(headerRight, Dock.Right);
+            head.Children.Add(headerRight);
         }
-        if (_wide == wide) return;
-        _wide = wide;
-        if (!wide)
+        var label = Theme.Label(title.ToUpperInvariant(), 11, Theme.TextFaint, FontWeights.SemiBold);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        if (icon is not null)
         {
-            cols[0].Width = new GridLength(1, GridUnitType.Star);
-            cols[1].Width = new GridLength(0);
-            cols[2].Width = new GridLength(0);
+            var i = Theme.Icon(icon, 13, Theme.Accent);
+            i.Margin = new Thickness(0, 0, 8, 0);
+            head.Children.Add(Theme.Row(i, label));
         }
-        Grid.SetRow(_right, wide ? 1 : 2);
-        Grid.SetColumn(_right, wide ? 2 : 0);
-        _right.Margin = wide ? new Thickness(0) : new Thickness(0, 16, 0, 0);
+        else head.Children.Add(label);
+        return Theme.CardBox(new DockPanel { Children = { head.With(h => DockPanel.SetDock(h, Dock.Top)), body } }, new Thickness(18, 16, 18, 16));
     }
 
     private UIElement BuildTitleBar()
@@ -287,11 +271,12 @@ internal sealed class MainWindow : Window
         return bar;
     }
 
-    private UIElement BuildComfortCard()
+    private UIElement BuildLevelTile()
     {
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _headline.FontSize = 19;
         var texts = Theme.Column(_headline, _detail.With(d => d.Margin = new Thickness(0, 4, 0, 0)));
         head.Children.Add(texts);
         _power.VerticalAlignment = VerticalAlignment.Top;
@@ -304,9 +289,9 @@ internal sealed class MainWindow : Window
         minus.Click += () => _model.SetComfortLevel(_model.ComfortLevel - 0.5f);
         var plus = RoundButton(Theme.IconAdd, "Subir nivel");
         plus.Click += () => _model.SetComfortLevel(_model.ComfortLevel + 0.5f);
-        var dialRow = Theme.Row(minus, _dial.With(d => d.Margin = new Thickness(6, 0, 6, 0)), plus);
+        var dialRow = Theme.Row(minus, _dial.With(d => d.Margin = new Thickness(4, 0, 4, 0)), plus);
         dialRow.HorizontalAlignment = HorizontalAlignment.Center;
-        dialRow.Margin = new Thickness(0, 14, 0, 0);
+        dialRow.Margin = new Thickness(0, 12, 0, 0);
         minus.VerticalAlignment = plus.VerticalAlignment = VerticalAlignment.Center;
 
         var caption = Theme.Label("Nivel de confort", 13, Theme.Text, FontWeights.SemiBold);
@@ -314,20 +299,93 @@ internal sealed class MainWindow : Window
         var hint = Help(Setting.Comfort);
         hint.TextAlignment = TextAlignment.Center;
         hint.HorizontalAlignment = HorizontalAlignment.Center;
-        hint.Margin = new Thickness(0, 2, 0, 16);
+        hint.Margin = new Thickness(0, 2, 0, 0);
+        return Tile("Nivel", Theme.IconSpeaker, Theme.Column(head, dialRow, caption, hint));
+    }
 
+    private readonly WrapPanel _userChips = new();
+    private readonly TextBox _presetName = new();
+    private readonly ActionButton _savePreset = new("Guardar", ButtonKind.Primary);
+    private readonly TextBlock _presetHint = Theme.Label("", 11, Theme.TextMuted);
+
+    private UIElement BuildProfilesTile()
+    {
         var chips = new WrapPanel();
         foreach (var p in Profiles.All)
         {
-            var chip = new ActionButton(p.Name, ButtonKind.Chip) { Margin = new Thickness(0, 0, 8, 8), ToolTip = p.Description };
+            var chip = new ActionButton(p.Name, ButtonKind.Chip) { Margin = new Thickness(0, 0, 6, 6), ToolTip = p.Description };
             chip.Click += () => _model.SelectProfile(p.Id);
             _chips[p.Id] = chip;
             chips.Children.Add(chip);
         }
+        _profileDescription.Margin = new Thickness(0, 4, 0, 14);
 
-        var body = Theme.Column(head, dialRow, caption, hint, Theme.Heading("Perfil"), chips, _profileDescription);
-        return Theme.CardBox(body, new Thickness(22, 20, 22, 20));
+        // Saving: type a name and press Guardar (or Enter). Same name = overwrite.
+        _presetName.FontFamily = Theme.Font;
+        _presetName.FontSize = 13;
+        _presetName.Foreground = Theme.Text;
+        _presetName.CaretBrush = Theme.Accent;
+        _presetName.Background = Theme.Raised;
+        _presetName.BorderBrush = Theme.CardBorder;
+        _presetName.BorderThickness = new Thickness(1);
+        _presetName.Padding = new Thickness(8, 6, 8, 6);
+        _presetName.VerticalContentAlignment = VerticalAlignment.Center;
+        _presetName.MaxLength = ControlModel.MaxPresetName;
+        _presetName.ToolTip = "Nombre para tus ajustes actuales";
+        System.Windows.Automation.AutomationProperties.SetName(_presetName, "Nombre del perfil");
+        _presetName.KeyDown += (_, e) => { if (e.Key == Key.Enter) SavePreset(); };
+        _savePreset.Margin = new Thickness(8, 0, 0, 0);
+        _savePreset.Padding = new Thickness(14, 6, 14, 6);
+        _savePreset.Click += SavePreset;
+        var saveRow = new DockPanel { Children = { _savePreset.With(b => DockPanel.SetDock(b, Dock.Right)), _presetName } };
+
+        _userChips.Margin = new Thickness(0, 0, 0, 4);
+        _presetHint.Margin = new Thickness(0, 6, 0, 0);
+        RebuildUserPresets();
+        var body = Theme.Column(chips, _profileDescription,
+            Theme.Heading("Mis perfiles").With(h => h.Margin = new Thickness(0, 0, 0, 8)), _userChips, saveRow, _presetHint);
+        return Tile("Perfiles", "\uE8F1", body);
     }
+
+    private void SavePreset()
+    {
+        var name = ControlModel.CleanPresetName(_presetName.Text);
+        if (name is null) { _presetHint.Text = "Escribe un nombre para guardar tus ajustes actuales."; return; }
+        bool replacing = _model.UserPresets.Any(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        if (!_model.SavePreset(name))
+        {
+            _presetHint.Text = $"Puedes guardar hasta {ControlModel.MaxPresets} perfiles. Borra alguno con la ✕.";
+            return;
+        }
+        _presetName.Text = "";
+        _presetHint.Text = replacing ? $"«{name}» actualizado con los ajustes actuales." : $"Guardado «{name}». Pulsa su nombre para volver a él.";
+    }
+
+    private void RebuildUserPresets()
+    {
+        _userChips.Children.Clear();
+        var active = _model.Settings.PresetName;
+        foreach (var p in _model.UserPresets)
+        {
+            var name = p.Name;
+            var chip = new ActionButton(name, ButtonKind.Chip) { IsSelected = name == active, ToolTip = "Aplicar tus ajustes guardados" };
+            chip.Click += () => _model.ApplyPreset(name);
+            var del = new ActionButton("", ButtonKind.Ghost, Theme.IconClose)
+            {
+                Width = 26, Height = 26, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 0), ToolTip = $"Borrar «{name}»",
+            };
+            System.Windows.Automation.AutomationProperties.SetName(del, $"Borrar {name}");
+            del.Click += () => { _model.DeletePreset(name); _presetHint.Text = $"Borrado «{name}»."; };
+            var pair = Theme.Row(chip, del);
+            pair.Margin = new Thickness(0, 0, 0, 6);
+            _userChips.Children.Add(pair);
+        }
+        if (_model.UserPresets.Count == 0)
+            _userChips.Children.Add(Theme.Label("Ajusta el sonido a tu gusto y guárdalo aquí con un nombre.", 12, Theme.TextMuted).With(t => t.Margin = new Thickness(0, 0, 0, 8)));
+        _userChipsKey = string.Join("\n", _model.UserPresets.Select(x => x.Name)) + "|" + active;
+    }
+
+    private string _userChipsKey = "";
 
     private UIElement BuildNowCard()
     {
@@ -354,15 +412,12 @@ internal sealed class MainWindow : Window
         _compare.ToolTip = "Mientras lo mantienes oyes el sonido sin procesar, al mismo volumen, para notar la diferencia";
         _compare.Padding = new Thickness(12, 6, 14, 6);
         _compare.Margin = new Thickness(0, -6, 0, 6);
-        var head = new DockPanel();
-        DockPanel.SetDock(_compare, Dock.Right);
-        head.Children.Add(_compare);
-        head.Children.Add(Theme.Heading("Ahora mismo").With(h => h.VerticalAlignment = VerticalAlignment.Center));
-        _graph.Height = 84;
-        return Theme.CardBox(Theme.Column(head, grid, pills, _graph, legend, BuildRecordRow()), new Thickness(20, 18, 20, 16));
+        _compare.Margin = new Thickness(0, -8, 0, -6);
+        _graph.Height = 96;
+        return Tile("Ahora mismo", Theme.IconPlay, Theme.Column(grid, pills, _graph, legend), _compare);
     }
 
-    private UIElement BuildRecordRow()
+    private UIElement BuildRecordTile()
     {
         _record.ToolTip = "Guarda cada 0,2 s lo que entra, lo que sale y los ajustes, para afinar los perfiles";
         _markLoud.ToolTip = "Marca este momento como demasiado alto (también Ctrl+Alt+Flecha arriba mientras grabas)";
@@ -381,11 +436,7 @@ internal sealed class MainWindow : Window
         var buttons = new WrapPanel { Children = { _record, _markLoud, _markQuiet, _openLogs } };
         _recordStatus.Margin = new Thickness(0, 0, 0, 0);
         UpdateRecordRow();
-        return new StackPanel
-        {
-            Margin = new Thickness(0, 14, 0, 0),
-            Children = { Theme.Heading("Registro de volumen").With(h => h.Margin = new Thickness(0, 0, 0, 8)), buttons, _recordStatus },
-        };
+        return Tile("Registro de volumen", "\uE7C8", Theme.Column(buttons, _recordStatus));
     }
 
     private void ToggleRecording()
@@ -445,38 +496,40 @@ internal sealed class MainWindow : Window
         grid.Children.Add(value);
     }
 
-    private UIElement BuildAdjustCard()
+    private Border SliderTile(string title, string hint, string icon, ModernSlider slider, TextBlock value, Setting setting)
     {
-        var grid = new UniformGrid { Columns = 2 };
-        grid.Children.Add(SliderBlock("Intensidad", "Para que el volumen no cambie entre escenas", _intensity, _intensityValue, Help(Setting.Intensity), new Thickness(0, 0, 14, 12)));
-        grid.Children.Add(SliderBlock("Compresión", "Para que las explosiones no sobresalten y los susurros se oigan", _compression, _compressionValue, Help(Setting.Compression), new Thickness(14, 0, 0, 12)));
-        grid.Children.Add(SliderBlock("Prioridad de diálogos", "Para entender mejor las voces", _dialog, _dialogValue, Help(Setting.Dialog), new Thickness(0, 0, 14, 0)));
-        grid.Children.Add(SliderBlock("Volumen de salida", "Para bajar el volumen sin tocar el de Windows", _volume, _volumeValue, Help(Setting.Volume), new Thickness(14, 0, 0, 0)));
-
-        // Third row: peak protection switch and its ceiling, laid out like the sliders above.
-        // The switch sits where the sliders are, so the explanations line up across the row.
-        var peakHead = Theme.Label("Protección de picos", 13, Theme.Text, FontWeights.SemiBold);
-        var peakRow = new Border { Height = 26, Margin = new Thickness(0, 4, 0, 0), Child = _peaks };
-        _peaks.HorizontalAlignment = HorizontalAlignment.Left;
-        _peaks.VerticalAlignment = VerticalAlignment.Center;
-        grid.Children.Add(new StackPanel { Margin = new Thickness(0, 12, 14, 0), Children = { peakHead, peakRow, Help(Setting.PeakProtection) } });
-        _ceiling.ToolTip = "Techo: nivel máximo de los picos";
-        grid.Children.Add(SliderBlock("Techo de picos", "Hasta dónde pueden llegar los golpes fuertes", _ceiling, _ceilingValue, Help(Setting.Ceiling), new Thickness(14, 12, 0, 0)));
-        return Theme.CardBox(Theme.Column(Theme.Heading("Ajustes finos"), grid), new Thickness(20, 18, 20, 18));
-    }
-
-    private static UIElement SliderBlock(string title, string hint, ModernSlider slider, TextBlock value, TextBlock help, Thickness margin)
-    {
-        var head = new DockPanel();
         value.TextWrapping = TextWrapping.NoWrap;
-        DockPanel.SetDock(value, Dock.Right);
-        head.Children.Add(value);
-        head.Children.Add(Theme.Label(title, 13, Theme.Text, FontWeights.SemiBold));
+        value.FontSize = 13;
         System.Windows.Automation.AutomationProperties.SetName(slider, title);
         slider.ToolTip = hint;
-        slider.Margin = new Thickness(0, 4, 0, 0);
-        return new StackPanel { Margin = margin, Children = { head, slider, help } };
+        slider.Margin = new Thickness(0, 0, 0, 4);
+        return Tile(title, icon, Theme.Column(slider, Help(setting)), value);
     }
+
+    private UIElement BuildPeaksTile()
+    {
+        _peaks.HorizontalAlignment = HorizontalAlignment.Left;
+        _peaks.VerticalAlignment = VerticalAlignment.Center;
+        _ceiling.ToolTip = "Hasta dónde pueden llegar los golpes fuertes";
+        System.Windows.Automation.AutomationProperties.SetName(_ceiling, "Techo de picos");
+        _ceilingValue.TextWrapping = TextWrapping.NoWrap;
+        var left = Theme.Column(Help(Setting.PeakProtection));
+        var ceilingHead = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        DockPanel.SetDock(_ceilingValue, Dock.Right);
+        ceilingHead.Children.Add(_ceilingValue);
+        ceilingHead.Children.Add(Theme.Label("Techo de picos", 13, Theme.Text, FontWeights.SemiBold));
+        _ceiling.Margin = new Thickness(0, 0, 0, 4);
+        var right = Theme.Column(ceilingHead, _ceiling, Help(Setting.Ceiling));
+        var grid = new UniformGrid { Columns = 2 };
+        left.Margin = new Thickness(0, 0, 10, 0);
+        right.Margin = new Thickness(10, 0, 0, 0);
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+        _peaksGrid = grid;
+        return Tile("Protección de picos", Theme.IconWarning, grid, _peaks);
+    }
+
+    private UniformGrid? _peaksGrid;
 
     private static (Border, TextBlock) Pill(string icon, string text)
     {
@@ -565,8 +618,9 @@ internal sealed class MainWindow : Window
         var s = _model.Settings;
         _power.IsOn = s.Enabled;
         _dial.Level = _model.ComfortLevel;
-        foreach (var (id, chip) in _chips) chip.IsSelected = id == s.Profile;
-        _profileDescription.Text = Profiles.Info(s.Profile).Description + ". " + ProfileSummary(s);
+        foreach (var (id, chip) in _chips) chip.IsSelected = id == s.Profile && s.PresetName is null;
+        _profileDescription.Text = (s.PresetName is { } preset ? $"Tu perfil «{preset}»" : Profiles.Info(s.Profile).Description) + ". " + ProfileSummary(s);
+        if (_userChipsKey != string.Join("\n", _model.UserPresets.Select(x => x.Name)) + "|" + s.PresetName) RebuildUserPresets();
         _intensity.Value = s.Intensity;
         _compression.Value = s.Compression;
         _dialog.Value = s.Dialog;

@@ -27,6 +27,8 @@ public sealed record AudioSettings
     public ProfileId Profile { get; init; } = ProfileId.CinemaBalanced;
     /// <summary>Volume cap: the comfort level is a ceiling that loud sounds may not exceed.</summary>
     public bool CapMode { get; init; }
+    /// <summary>Name of the user preset these settings came from, while unchanged (app only).</summary>
+    public string? PresetName { get; init; }
 
     /// <summary>Returns a copy with every value inside the range the engine accepts.</summary>
     public AudioSettings Clamped() => this with
@@ -80,6 +82,7 @@ public static class Profiles
             OutputGainDb = current.OutputGainDb,
             BypassGainDb = 0,
             Profile = id,
+            PresetName = null,
         };
     }
 }

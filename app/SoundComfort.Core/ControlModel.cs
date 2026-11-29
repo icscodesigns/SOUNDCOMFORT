@@ -112,6 +112,68 @@ public sealed class ControlModel
 
     private float _abGainDb;
 
+    // ---- user presets ---------------------------------------------------------------------------
+
+    public const int MaxPresets = 12, MaxPresetName = 30;
+    public IReadOnlyList<UserPreset> UserPresets => _config.UserPresets;
+
+    /// <summary>Cleans a name typed by the user; null when nothing usable is left.</summary>
+    public static string? CleanPresetName(string? name)
+    {
+        var n = string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (n.Length > MaxPresetName) n = n[..MaxPresetName].TrimEnd();
+        return n.Length == 0 ? null : n;
+    }
+
+    /// <summary>
+    /// Saves the current settings under a name (replacing a preset with the same name) and makes
+    /// it the active one. Returns false for an empty name or when the list is full.
+    /// </summary>
+    public bool SavePreset(string name)
+    {
+        var n = CleanPresetName(name);
+        if (n is null) return false;
+        var list = _config.UserPresets.ToList();
+        int i = list.FindIndex(p => string.Equals(p.Name, n, StringComparison.CurrentCultureIgnoreCase));
+        if (i < 0 && list.Count >= MaxPresets) return false;
+        var saved = Settings with { Profile = ProfileId.Custom, PresetName = n, BypassGainDb = 0 };
+        var preset = new UserPreset(n, saved with { Enabled = true });
+        if (i >= 0) list[i] = preset; else list.Add(preset);
+        _config = _config with { UserPresets = list, Current = saved, Custom = saved };
+        Push();
+        MarkDirty();
+        SettingsChanged?.Invoke();
+        return true;
+    }
+
+    public void ApplyPreset(string name)
+    {
+        var p = _config.UserPresets.FirstOrDefault(x => x.Name == name);
+        if (p is null) return;
+        var next = p.Settings.Clamped() with
+        {
+            Enabled = Settings.Enabled,
+            OutputGainDb = Settings.OutputGainDb,
+            BypassGainDb = 0,
+            Profile = ProfileId.Custom,
+            PresetName = p.Name,
+        };
+        _config = _config with { Current = next, Custom = next };
+        Push();
+        MarkDirty();
+        SettingsChanged?.Invoke();
+    }
+
+    public void DeletePreset(string name)
+    {
+        var list = _config.UserPresets.Where(p => p.Name != name).ToList();
+        if (list.Count == _config.UserPresets.Count) return;
+        var current = Settings.PresetName == name ? Settings with { PresetName = null } : Settings;
+        _config = _config with { UserPresets = list, Current = current };
+        MarkDirty();
+        SettingsChanged?.Invoke();
+    }
+
     public void SetOptions(bool startWithWindows, bool startMinimized)
     {
         _config = _config with { StartWithWindows = startWithWindows, StartMinimized = startMinimized };
@@ -129,8 +191,8 @@ public sealed class ControlModel
     private void Change(AudioSettings next, bool keepProfile = false)
     {
         next = next.Clamped();
-        if (!keepProfile && next.Profile != ProfileId.Custom)
-            next = next with { Profile = ProfileId.Custom };
+        if (!keepProfile && (next.Profile != ProfileId.Custom || next.PresetName is not null))
+            next = next with { Profile = ProfileId.Custom, PresetName = null };
         var custom = next.Profile == ProfileId.Custom ? next : _config.Custom;
         if (next == Settings && custom == _config.Custom) return;
         _config = _config with { Current = next, Custom = custom };

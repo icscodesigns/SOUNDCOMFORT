@@ -229,6 +229,10 @@ internal static class SelfTest
             Render(window, Path.Combine(outDir, "1-bienvenida.png"));
 
             model.CompleteFirstRun();
+            model.SelectProfile(ProfileId.ClearDialogue);
+            Check(model.SavePreset("Series de noche"), "guardar perfil propio");
+            model.SelectProfile(ProfileId.CinemaBalanced);
+            Check(model.SavePreset("Pelis acción"), "guardar segundo perfil");
             window.Close();
             window = new MainWindow(model, registry, a => Task.FromResult(new Elevation.Result(true, "ok")))
             { Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false };
@@ -238,6 +242,13 @@ internal static class SelfTest
             RenderFullContent(window, Path.Combine(outDir, "2b-principal-completa.png"));
             Say(ContentFits(window) ? "info: todo cabe sin desplazarse" : $"info: hace falta desplazarse (ventana de {window.ActualHeight:0} px)");
 
+            window.Width = 1340;
+            window.Height = 900;
+            Pump(400);
+            RenderFullContent(window, Path.Combine(outDir, "2c-principal-ancha.png"));
+            window.Width = 860;
+            Pump(400);
+            RenderFullContent(window, Path.Combine(outDir, "6-ventana-media.png"));
             window.Width = 600;
             Pump(400);
             RenderFullContent(window, Path.Combine(outDir, "5-ventana-estrecha.png"));

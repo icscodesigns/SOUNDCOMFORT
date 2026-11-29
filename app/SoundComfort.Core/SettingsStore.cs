@@ -13,7 +13,12 @@ public sealed record AppConfig
     public bool StartMinimized { get; init; } = true;
     public string Hotkey { get; init; } = "Ctrl+Alt+S";
     public bool FirstRunCompleted { get; init; }
+    /// <summary>Profiles the user saved with their own name.</summary>
+    public IReadOnlyList<UserPreset> UserPresets { get; init; } = Array.Empty<UserPreset>();
 }
+
+/// <summary>A named set of settings saved by the user.</summary>
+public sealed record UserPreset(string Name, AudioSettings Settings);
 
 /// <summary>
 /// Saves the app configuration (JSON, per user) and the effect settings file

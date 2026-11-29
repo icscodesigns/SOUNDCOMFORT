@@ -320,3 +320,66 @@ public class VolumeRecorderTests
     }
 }
 
+public class UserPresetTests
+{
+    [Fact]
+    public void SaveApplyRenameAndDelete()
+    {
+        var m = new ControlModel(new FakeEffect(), null);
+        m.SelectProfile(ProfileId.ClearDialogue);
+        m.SetCompression(0.8f);
+        Assert.True(m.SavePreset("  Pelis   de noche "));
+        Assert.Equal("Pelis de noche", m.Settings.PresetName);
+        Assert.Single(m.UserPresets);
+
+        m.SelectProfile(ProfileId.Music);
+        Assert.Null(m.Settings.PresetName);
+        m.SetVolumePercent(40);
+        m.ApplyPreset("Pelis de noche");
+        Assert.Equal(0.8f, m.Settings.Compression, 0.001f);
+        Assert.Equal("Pelis de noche", m.Settings.PresetName);
+        Assert.Equal(40f, m.VolumePercent, 0.6f);         // the output volume is kept
+
+        m.SetIntensity(0.2f);                           // editing leaves the preset untouched
+        Assert.Null(m.Settings.PresetName);
+        Assert.NotEqual(0.2f, m.UserPresets[0].Settings.Intensity);
+
+        Assert.True(m.SavePreset("PELIS DE NOCHE"));    // same name: replaced, not duplicated
+        Assert.Single(m.UserPresets);
+        Assert.Equal(0.2f, m.UserPresets[0].Settings.Intensity, 0.001f);
+
+        m.DeletePreset(m.UserPresets[0].Name);
+        Assert.Empty(m.UserPresets);
+        Assert.Null(m.Settings.PresetName);
+    }
+
+    [Fact]
+    public void RejectsEmptyNamesAndTooMany()
+    {
+        var m = new ControlModel(new FakeEffect(), null);
+        Assert.False(m.SavePreset("   "));
+        for (int i = 0; i < ControlModel.MaxPresets; i++) Assert.True(m.SavePreset($"P{i}"));
+        Assert.False(m.SavePreset("uno más"));
+        Assert.Equal(ControlModel.MaxPresetName, ControlModel.CleanPresetName(new string('x', 50))!.Length);
+    }
+
+    [Fact]
+    public void PresetsSurviveSaveAndLoad()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sc-presets-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(dir, dir);
+            var m = new ControlModel(new FakeEffect(), store);
+            m.SelectProfile(ProfileId.VolumeCap);
+            m.SavePreset("Techo suave");
+            m.Flush(force: true);
+            var loaded = store.Load();
+            Assert.Equal("Techo suave", Assert.Single(loaded.UserPresets).Name);
+            Assert.True(loaded.UserPresets[0].Settings.CapMode);
+            Assert.Equal("Techo suave", loaded.Current.PresetName);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    }
+}
+

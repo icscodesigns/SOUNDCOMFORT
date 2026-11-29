@@ -1,6 +1,7 @@
 // SoundComfort - notification area icon with quick on/off and profile switching.
 // Copyright (c) icscodesings. All rights reserved.
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Windows.Forms;
 using SoundComfort.Core;
@@ -61,9 +62,24 @@ internal sealed class TrayIcon : IDisposable
     {
         var s = _model.Settings;
         _enabled.Checked = s.Enabled;
-        foreach (ToolStripMenuItem item in _profiles.DropDownItems)
-            item.Checked = item.Tag is ProfileId id && id == s.Profile;
-        var name = Profiles.Info(s.Profile).Name;
+        // Built-in profiles first, then the user's saved ones (rebuilt when the list changes).
+        var names = _model.UserPresets.Select(p => p.Name).ToList();
+        var shown = _profiles.DropDownItems.OfType<ToolStripMenuItem>().Where(i => i.Tag is string).Select(i => (string)i.Tag!).ToList();
+        if (!names.SequenceEqual(shown))
+        {
+            foreach (var old in _profiles.DropDownItems.OfType<ToolStripItem>().Where(i => i.Tag is string || i is ToolStripSeparator).ToList())
+                _profiles.DropDownItems.Remove(old);
+            if (names.Count > 0) _profiles.DropDownItems.Add(new ToolStripSeparator());
+            foreach (var n in names)
+            {
+                var item = new ToolStripMenuItem(n) { Tag = n };
+                item.Click += (_, _) => _model.ApplyPreset(n);
+                _profiles.DropDownItems.Add(item);
+            }
+        }
+        foreach (ToolStripMenuItem item in _profiles.DropDownItems.OfType<ToolStripMenuItem>())
+            item.Checked = item.Tag is ProfileId id ? id == s.Profile && s.PresetName is null : item.Tag is string n && n == s.PresetName;
+        var name = s.PresetName ?? Profiles.Info(s.Profile).Name;
         var text = s.Enabled ? $"SoundComfort · {name} · nivel {Scales.LufsToComfort(s.TargetLufs):0.#}" : "SoundComfort · desactivado";
         _icon.Text = text.Length > 63 ? text[..63] : text;
     }
