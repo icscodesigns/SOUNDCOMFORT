@@ -69,7 +69,7 @@ internal sealed class MainWindow : Window
 
     private readonly Dictionary<Setting, TextBlock> _help = new();
     private TextBlock Help(Setting k) =>
-        _help.TryGetValue(k, out var t) ? t : _help[k] = Theme.Label("", 11, Theme.TextFaint).With(x => x.LineHeight = 15);
+        _help.TryGetValue(k, out var t) ? t : _help[k] = Theme.Label("", 11, Theme.TextMuted).With(x => x.LineHeight = 15);
 
     private readonly ActionButton _compare = new("Mantén para oír el original", ButtonKind.Normal, Theme.IconHeadphones);
     private readonly ActionButton _devicesButton = new("Dispositivos", ButtonKind.Ghost, Theme.IconSettings);
@@ -86,10 +86,10 @@ internal sealed class MainWindow : Window
         _runElevated = runElevated;
 
         Title = "SoundComfort";
-        Width = 1040;
+        Width = 1100;
         // Fits on small or scaled screens; the content scrolls if it does not fit.
         Height = Math.Min(860, Math.Max(560, SystemParameters.WorkArea.Height - 24));
-        MinWidth = 1040;
+        MinWidth = 1100;
         MinHeight = 520;
         ResizeMode = ResizeMode.CanMinimize;
         SizeChanged += (_, _) => _scrollIndicator.InvalidateVisual();
@@ -298,7 +298,7 @@ internal sealed class MainWindow : Window
         DockPanel.SetDock(_compare, Dock.Right);
         head.Children.Add(_compare);
         head.Children.Add(Theme.Heading("Ahora mismo").With(h => h.VerticalAlignment = VerticalAlignment.Center));
-        _graph.Height = 96;
+        _graph.Height = 84;
         return Theme.CardBox(Theme.Column(head, grid, pills, _graph, legend), new Thickness(20, 18, 20, 16));
     }
 
@@ -328,33 +328,18 @@ internal sealed class MainWindow : Window
         grid.Children.Add(SliderBlock("Prioridad de diálogos", "Da presencia a las voces", _dialog, _dialogValue, Help(Setting.Dialog), new Thickness(0, 0, 14, 0)));
         grid.Children.Add(SliderBlock("Volumen de salida", "Volumen final de SoundComfort", _volume, _volumeValue, Help(Setting.Volume), new Thickness(14, 0, 0, 0)));
 
-        var peakHead = new Grid { Margin = new Thickness(0, 16, 0, 0) };
-        peakHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        peakHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        peakHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        peakHead.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+        // Third row: peak protection switch and its ceiling, laid out like the sliders above.
+        var peakHead = new DockPanel();
         _peaks.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(_peaks, Dock.Right);
         peakHead.Children.Add(_peaks);
-        var peakText = Theme.Column(
-            Theme.Label("Protección de picos y techo", 13, Theme.Text, FontWeights.SemiBold),
-            Help(Setting.PeakProtection));
-        peakText.Margin = new Thickness(12, 0, 12, 0);
-        peakText.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(peakText, 1);
-        peakHead.Children.Add(peakText);
-        _ceiling.VerticalAlignment = VerticalAlignment.Center;
+        peakHead.Children.Add(Theme.Label("Protección de picos", 13, Theme.Text, FontWeights.SemiBold).With(t => t.VerticalAlignment = VerticalAlignment.Center));
+        var peakHelp = Help(Setting.PeakProtection);
+        peakHelp.Margin = new Thickness(0, 6, 0, 0);
+        grid.Children.Add(new StackPanel { Margin = new Thickness(0, 12, 14, 0), Children = { peakHead, peakHelp } });
         _ceiling.ToolTip = "Techo: nivel máximo de los picos";
-        Grid.SetColumn(_ceiling, 2);
-        peakHead.Children.Add(_ceiling);
-        _ceilingValue.HorizontalAlignment = HorizontalAlignment.Right;
-        _ceilingValue.VerticalAlignment = VerticalAlignment.Center;
-        _ceilingValue.TextWrapping = TextWrapping.NoWrap;
-        Grid.SetColumn(_ceilingValue, 3);
-        peakHead.Children.Add(_ceilingValue);
-
-        var ceilingHelp = Help(Setting.Ceiling);
-        ceilingHelp.Margin = new Thickness(52, 4, 0, 0);
-        return Theme.CardBox(Theme.Column(Theme.Heading("Ajustes finos"), grid, peakHead, ceilingHelp), new Thickness(20, 18, 20, 18));
+        grid.Children.Add(SliderBlock("Techo de picos", "Nivel máximo de los picos", _ceiling, _ceilingValue, Help(Setting.Ceiling), new Thickness(14, 12, 0, 0)));
+        return Theme.CardBox(Theme.Column(Theme.Heading("Ajustes finos"), grid), new Thickness(20, 18, 20, 18));
     }
 
     private static UIElement SliderBlock(string title, string hint, ModernSlider slider, TextBlock value, TextBlock help, Thickness margin)
@@ -469,16 +454,16 @@ internal sealed class MainWindow : Window
         _intensityValue.Text = Scales.Percent(s.Intensity);
         _compressionValue.Text = Scales.CompressionWord(s.Compression);
         _dialogValue.Text = Scales.Percent(s.Dialog);
-        _volumeValue.Text = $"{Math.Round(_model.VolumePercent)} %";
-        _ceilingValue.Text = $"{s.CeilingDb:0.0} dB".Replace("-", "−");
+        _volumeValue.Text = $"{Math.Round(_model.VolumePercent)}\u00A0%";
+        _ceilingValue.Text = $"{s.CeilingDb:0.0}\u00A0dB".Replace("-", "−");
         _outMeter.Target = s.TargetLufs;
         Help(Setting.Comfort).Text = SettingHelp.Full(Setting.Comfort, _model.ComfortLevel) + "\nEl punto blanco del dial indica cómo suena ahora.";
         Help(Setting.Intensity).Text = SettingHelp.Full(Setting.Intensity, s.Intensity);
         Help(Setting.Compression).Text = SettingHelp.Full(Setting.Compression, s.Compression);
         Help(Setting.Dialog).Text = SettingHelp.Full(Setting.Dialog, s.Dialog);
         Help(Setting.Volume).Text = SettingHelp.Full(Setting.Volume, _model.VolumePercent);
-        Help(Setting.PeakProtection).Text = SettingHelp.Now(Setting.PeakProtection, s.PeakProtection ? 1 : 0);
-        Help(Setting.Ceiling).Text = s.PeakProtection ? SettingHelp.Full(Setting.Ceiling, s.CeilingDb) : "El techo solo se aplica con la protección activada.";
+        Help(Setting.PeakProtection).Text = SettingHelp.Full(Setting.PeakProtection, s.PeakProtection ? 1 : 0);
+        Help(Setting.Ceiling).Text = s.PeakProtection ? SettingHelp.Full(Setting.Ceiling, s.CeilingDb) : "Solo se aplica con la protección de picos activada.";
         _syncing = false;
     }
 
@@ -525,7 +510,7 @@ internal sealed class MainWindow : Window
         _compare.IsSelected = _model.ComparingOriginal;
     }
 
-    private static string Lufs(float v) => $"{v:0.0} LUFS".Replace("-", "−");
+    private static string Lufs(float v) => $"{v:0.0}\u00A0LUFS".Replace("-", "−");
 
     private void RefreshDevices()
     {

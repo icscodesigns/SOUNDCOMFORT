@@ -59,7 +59,7 @@ bool SharedMemory::Open() {
     if (!mapping_) {
         // No privilege to create a global object: open one created by another instance,
         // or fall back to this session (only happens outside the audio service).
-        mapping_ = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, kSharedName);
+        mapping_ = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, kSharedName);
         if (!mapping_) {
             mapping_ = CreateFileMappingW(INVALID_HANDLE_VALUE, sd ? &sa : nullptr, PAGE_READWRITE, 0,
                                           sizeof(SharedBlock), kSharedNameLocal);
@@ -68,7 +68,7 @@ bool SharedMemory::Open() {
     }
     if (sd) LocalFree(sd);
     if (!mapping_) return false;
-    block_ = static_cast<SharedBlock*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SharedBlock)));
+    block_ = static_cast<SharedBlock*>(MapViewOfFile(mapping_, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(SharedBlock)));
     if (!block_) {
         CloseHandle(mapping_);
         mapping_ = nullptr;

@@ -36,9 +36,9 @@ public static class Scales
         _ => "Intensa",
     };
 
-    public static string Percent(float v) => $"{Math.Round(v * 100)} %";
+    public static string Percent(float v) => $"{Math.Round(v * 100)}\u00A0%";
 
-    public static string Db(float db) => db > -59.9f ? $"{(db >= 0 ? "+" : "−")}{Math.Abs(db):0.0} dB" : "−∞ dB";
+    public static string Db(float db) => db > -59.9f ? $"{(db >= 0 ? "+" : "−")}{Math.Abs(db):0.0}\u00A0dB" : "−∞\u00A0dB";
 
-    public static string SignedDb(float db) => $"{(db >= 0 ? "+" : "−")}{Math.Abs(db):0} dB";
+    public static string SignedDb(float db) => $"{(db >= 0 ? "+" : "−")}{Math.Abs(db):0}\u00A0dB";
 }

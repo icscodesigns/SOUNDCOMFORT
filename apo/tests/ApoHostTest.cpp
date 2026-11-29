@@ -138,9 +138,9 @@ int main(int argc, char** argv) {
     EXPECT(latency > 0 && latency < 100000, "latency %lld", static_cast<long long>(latency));
 
     // Shared memory (created by the APO).
-    HANDLE map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, sc::kSharedName);
-    if (!map) map = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, sc::kSharedNameLocal);
-    auto* block = map ? static_cast<sc::SharedBlock*>(MapViewOfFile(map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(sc::SharedBlock))) : nullptr;
+    HANDLE map = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, sc::kSharedName);
+    if (!map) map = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, sc::kSharedNameLocal);
+    auto* block = map ? static_cast<sc::SharedBlock*>(MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(sc::SharedBlock))) : nullptr;
     EXPECT(block && block->magic == sc::kSharedMagic, "shared block created");
 
     APO_CONNECTION_PROPERTY inP{reinterpret_cast<UINT_PTR>(buffer.data()), frames, BUFFER_VALID, 0};
