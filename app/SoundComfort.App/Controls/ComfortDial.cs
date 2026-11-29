@@ -252,7 +252,7 @@ internal sealed class HistoryGraph : FrameworkElement
     private double Y(double lufs) => (Top - Math.Clamp(lufs, Bottom, Top)) / (Top - Bottom) * ActualHeight;
 
     protected override Size MeasureOverride(Size available) =>
-        new(double.IsInfinity(available.Width) ? 300 : available.Width, Height);
+        new(double.IsInfinity(available.Width) ? 300 : available.Width, double.IsNaN(Height) ? MinHeight : Height);
 
     protected override void OnRender(DrawingContext dc)
     {
