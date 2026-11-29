@@ -1,0 +1,331 @@
+// SoundComfort - complete real-time processing chain.
+// Copyright (c) icscodesings. All rights reserved.
+#include "soundcomfort/Engine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86_FP)
+#include <xmmintrin.h>
+#define SC_HAS_SSE 1
+#endif
+
+namespace sc {
+
+namespace {
+
+// Flush denormals to zero while processing, restoring the caller's state afterwards.
+struct DenormalGuard {
+#ifdef SC_HAS_SSE
+    unsigned int saved = _mm_getcsr();
+    DenormalGuard() { _mm_setcsr(saved | 0x8040); }
+    ~DenormalGuard() { _mm_setcsr(saved); }
+#endif
+};
+
+float clampf(float v, float lo, float hi) { return std::isfinite(v) ? std::clamp(v, lo, hi) : lo; }
+
+}  // namespace
+
+Params profileParams(Profile p) {
+    Params q;
+    switch (p) {
+        case Profile::ClearDialogue:
+            q.targetLufs = -20; q.intensity = 0.8f; q.compression = 0.45f; q.dialog = 0.9f; q.ceilingDb = -1;
+            break;
+        case Profile::NightLowVolume:
+            q.targetLufs = -26; q.intensity = 1.0f; q.compression = 0.9f; q.dialog = 0.7f; q.ceilingDb = -3;
+            break;
+        case Profile::Music:
+            q.targetLufs = -18; q.intensity = 0.4f; q.compression = 0.1f; q.dialog = 0.0f; q.ceilingDb = -1;
+            break;
+        case Profile::CinemaBalanced:
+        case Profile::Custom:
+        default:
+            q.targetLufs = -20; q.intensity = 0.7f; q.compression = 0.5f; q.dialog = 0.5f; q.ceilingDb = -1;
+            break;
+    }
+    return q;
+}
+
+void Engine::prepare(double sampleRate, int channels, int /*maxBlockFrames*/) {
+    sampleRate_ = sampleRate > 1000 ? sampleRate : 48000;
+    channels_ = std::clamp(channels, 1, 16);
+    chunk_ = std::max(16, static_cast<int>(std::lround(sampleRate_ / 100.0)));
+
+    inMeter_.prepare(sampleRate_, channels_);
+    outMeter_.prepare(sampleRate_, channels_);
+    vad_.prepare(sampleRate_);
+    comp_.prepare(sampleRate_, channels_);
+    limiter_.prepare(sampleRate_, channels_);
+
+    presence_.assign(channels_, Biquad{});
+    lowShelf_.assign(channels_, Biquad{});
+    dryDelay_.assign(static_cast<size_t>(limiter_.latency()) * channels_, 0.0f);
+    dry_.assign(static_cast<size_t>(chunk_) * channels_, 0.0f);
+    compressorDirty_ = true;
+    reset();
+}
+
+void Engine::reset() {
+    inMeter_.reset();
+    outMeter_.reset();
+    vad_.reset();
+    comp_.reset();
+    limiter_.reset();
+    for (auto& b : presence_) { b.c = BiquadCoeffs{}; b.reset(); }
+    for (auto& b : lowShelf_) { b.c = BiquadCoeffs{}; b.reset(); }
+    midPresence_.c = BiquadCoeffs{};
+    midPresence_.reset();
+    levelerTargetDb_ = levelerGainDb_ = 0;
+    voicePower_ = 0;
+    secondsSinceVoice_ = 1e9;
+    voiceStep_ = false;
+    dialogVoice_ = 0;
+    presenceDb_ = lowDuckDb_ = centerDb_ = 0;
+    outGain_ = dbToLin(params_.outputGainDb);
+    bypassMix_ = params_.enabled ? 0.0f : 1.0f;
+    std::fill(dryDelay_.begin(), dryDelay_.end(), 0.0f);
+    dryPos_ = 0;
+    meters_ = Meters{};
+}
+
+void Engine::setParams(const Params& p) {
+    Params q = p;
+    q.targetLufs = clampf(p.targetLufs, -30.0f, -12.0f);
+    q.intensity = clampf(p.intensity, 0.0f, 1.0f);
+    q.compression = clampf(p.compression, 0.0f, 1.0f);
+    q.dialog = clampf(p.dialog, 0.0f, 1.0f);
+    q.ceilingDb = clampf(p.ceilingDb, -6.0f, -1.0f);
+    q.outputGainDb = clampf(p.outputGainDb, -60.0f, 6.0f);
+    if (q.targetLufs != lastTarget_ || q.compression != lastCompression_) compressorDirty_ = true;
+    params_ = q;
+}
+
+void Engine::updateCompressorSettings() {
+    const float c = params_.compression, T = params_.targetLufs;
+    BandSettings low, mid, high;
+    low.thresholdDb = T + 6 - 9 * c;
+    low.ratio = 1.5f + 2.5f * c;
+    low.attackSec = 0.010f; low.releaseSec = 0.25f; low.rmsSec = 0.030f;
+    mid.thresholdDb = T + 9 - 8 * c;
+    mid.ratio = 1.2f + 1.8f * c;
+    mid.attackSec = 0.005f; mid.releaseSec = 0.15f; mid.rmsSec = 0.015f;
+    mid.upThresholdDb = T - 15; mid.upMaxDb = 6 * c; mid.upFloorDb = T - 42;
+    high.thresholdDb = T + 7 - 8 * c;
+    high.ratio = 1.2f + 1.8f * c;
+    high.attackSec = 0.002f; high.releaseSec = 0.10f; high.rmsSec = 0.005f;
+    comp_.setBand(0, low);
+    comp_.setBand(1, mid);
+    comp_.setBand(2, high);
+    lastTarget_ = T;
+    lastCompression_ = c;
+    compressorDirty_ = false;
+}
+
+void Engine::updateLeveler() {
+    const double shortL = inMeter_.shortTermLufs();
+    const double momL = inMeter_.momentaryLufs();
+    if (shortL < -55.0 && momL < -55.0) return;  // silence: hold the current gain
+
+    const bool voiceNow = voiceStep_;
+    // Without dialogue: follow the 3 s loudness, reacting faster to sudden loud scenes.
+    double measured = std::max(shortL, momL - 4.0);
+    if (params_.dialog > 0 && voiceNow && voicePower_ > 0) {
+        // With dialogue: anchor on the dialogue loudness only, so that explosions just
+        // before a line of dialogue do not keep the voice quiet afterwards.
+        const double w = 0.5 + 0.5 * params_.dialog;
+        measured = (1 - w) * measured + w * LoudnessMeter::powerToLufs(voicePower_);
+    }
+    // Fraction of the loudness error that is corrected: 50 % at intensity 0, 100 % at 1.
+    // Dialogue is always corrected strongly: it is the reference the user listens for.
+    double k = 0.5 + 0.5 * params_.intensity;
+    if (voiceNow) k = std::max(k, 0.75 + 0.25 * static_cast<double>(params_.dialog));
+    const double maxUp = 8.0 + 12.0 * params_.intensity, maxDown = 24.0;
+    double g = std::clamp(k * (params_.targetLufs - measured), -maxDown, maxUp);
+    // Pause protection: never raise the gain in a gap between sounds (unless someone speaks).
+    const bool pause = momL < -50.0 || (!voiceNow && momL < shortL - 12.0);
+    if (pause && g > levelerTargetDb_) g = levelerTargetDb_;
+    levelerTargetDb_ = g;
+}
+
+void Engine::updateDialogFilters(float voice) {
+    dialogVoice_ += (voice - dialogVoice_) * 0.2f;
+    const float d = params_.dialog, v = dialogVoice_;
+    const bool surround = channels_ >= 3;
+    const float presence = surround ? 2.0f * d * v : 4.0f * d * v;
+    const float duck = -3.0f * d * v;
+    const float center = surround ? 6.0f * d * (0.4f + 0.6f * v) : 0.0f;
+    if (std::abs(presence - presenceDb_) > 0.05f || presence == 0.0f) {
+        presenceDb_ = presence;
+        const BiquadCoeffs c = makePeaking(sampleRate_, 2500.0, 0.9, presenceDb_);
+        midPresence_.c = c;
+        for (auto& b : presence_) b.c = c;
+    }
+    if (std::abs(duck - lowDuckDb_) > 0.05f || duck == 0.0f) {
+        lowDuckDb_ = duck;
+        const BiquadCoeffs c = makeLowShelf(sampleRate_, 150.0, lowDuckDb_);
+        for (auto& b : lowShelf_) b.c = c;
+    }
+    centerDb_ = center;
+    meters_.dialogBoostDb = surround ? centerDb_ : presenceDb_;
+}
+
+void Engine::applyDialog(float* x, int frames) {
+    if (params_.dialog <= 0.0f && presenceDb_ == 0.0f && lowDuckDb_ == 0.0f) return;
+    const int ch = channels_;
+    if (ch == 1) {
+        for (int i = 0; i < frames; ++i) x[i] = static_cast<float>(lowShelf_[0].process(presence_[0].process(x[i])));
+        return;
+    }
+    if (ch == 2) {
+        for (int i = 0; i < frames; ++i) {
+            float* f = x + 2 * static_cast<size_t>(i);
+            const double m = 0.5 * (f[0] + f[1]), s = 0.5 * (f[0] - f[1]);
+            const double m2 = midPresence_.process(m);
+            f[0] = static_cast<float>(lowShelf_[0].process(m2 + s));
+            f[1] = static_cast<float>(lowShelf_[1].process(m2 - s));
+        }
+        return;
+    }
+    const float cg = dbToLin(centerDb_);
+    for (int i = 0; i < frames; ++i) {
+        float* f = x + static_cast<size_t>(i) * ch;
+        for (int c = 0; c < ch; ++c) {
+            if (c == 2)
+                f[c] = static_cast<float>(presence_[c].process(f[c])) * cg;
+            else if (!(ch >= 6 && c == 3))
+                f[c] = static_cast<float>(lowShelf_[c].process(f[c]));
+        }
+    }
+}
+
+void Engine::process(float* x, int frames) {
+    DenormalGuard guard;
+    int done = 0;
+    while (done < frames) {
+        const int n = std::min(chunk_, frames - done);
+        processChunk(x + static_cast<size_t>(done) * channels_, n);
+        done += n;
+    }
+}
+
+void Engine::processChunk(float* x, int n) {
+    const int ch = channels_;
+    const size_t count = static_cast<size_t>(n) * ch;
+    if (compressorDirty_) updateCompressorSettings();
+    std::memcpy(dry_.data(), x, count * sizeof(float));
+
+    // 1. Analysis of the original signal.
+    float inPeak = 0;
+    for (size_t k = 0; k < count; ++k) inPeak = std::max(inPeak, std::abs(x[k]));
+    for (int i = 0; i < n; ++i) {
+        const float* f = x + static_cast<size_t>(i) * ch;
+        float mono;
+        if (ch == 1) mono = f[0];
+        else if (ch == 2) mono = 0.5f * (f[0] + f[1]);
+        else mono = f[2] + 0.25f * (f[0] + f[1]);
+        vad_.push(mono);
+    }
+    if (inMeter_.process(x, n)) {
+        const double stepPower = inMeter_.lastStepPower();
+        const double stepL = LoudnessMeter::powerToLufs(stepPower);
+        const double voiceL = LoudnessMeter::powerToLufs(voicePower_);
+        // A step only counts as dialogue if the detector says so and it is not far louder
+        // than recent dialogue (an explosion under a line of dialogue is not the voice level).
+        voiceStep_ = vad_.active() && (voicePower_ <= 0 || stepL < voiceL + 8.0) && stepL > -60.0;
+        if (voiceStep_) {
+            const double a = onePoleCoef(10.0, 1.5);
+            voicePower_ = voicePower_ > 0 ? a * voicePower_ + (1 - a) * stepPower : stepPower;
+            secondsSinceVoice_ = 0;
+        } else {
+            secondsSinceVoice_ += 0.1;
+        }
+        updateLeveler();
+    }
+
+    // 2. Leveler: smooth the gain in dB and ramp it linearly over the chunk.
+    const double dt = n / sampleRate_;
+    const double diff = levelerTargetDb_ - levelerGainDb_;
+    const bool down = diff < 0;
+    // Recover faster when dialogue is present so that speech after an action scene comes back quickly.
+    const bool voice = voiceStep_;
+    const double tau = down ? 0.6 : (voice ? 1.0 : 3.0);
+    const double maxRate = down ? 15.0 : (voice ? 8.0 : 3.0);  // dB per second
+    double step = diff * (1.0 - std::exp(-dt / tau));
+    step = std::clamp(step, -maxRate * dt, maxRate * dt);
+    const float g0 = dbToLin(static_cast<float>(levelerGainDb_));
+    levelerGainDb_ += step;
+    const float g1 = dbToLin(static_cast<float>(levelerGainDb_));
+    for (int i = 0; i < n; ++i) {
+        const float g = g0 + (g1 - g0) * (static_cast<float>(i + 1) / n);
+        float* f = x + static_cast<size_t>(i) * ch;
+        for (int c = 0; c < ch; ++c) f[c] *= g;
+    }
+
+    // 3. Dynamics, 4. dialogue.
+    comp_.process(x, n);
+    updateDialogFilters(vad_.probability());
+    applyDialog(x, n);
+
+    // 5. Output gain (ramped), 6. limiter.
+    const float targetOut = params_.outputGainDb <= -59.9f ? 0.0f : dbToLin(params_.outputGainDb);
+    const float o0 = outGain_;
+    for (int i = 0; i < n; ++i) {
+        const float g = o0 + (targetOut - o0) * (static_cast<float>(i + 1) / n);
+        float* f = x + static_cast<size_t>(i) * ch;
+        for (int c = 0; c < ch; ++c) f[c] *= g;
+    }
+    outGain_ = targetOut;
+    limiter_.setCeilingDb(params_.peakProtection ? params_.ceilingDb : -0.1f);
+    limiter_.process(x, n);
+
+    // 7. Dry path delayed by the same latency, then crossfade for bypass.
+    const int L = limiter_.latency();
+    for (int i = 0; i < n; ++i) {
+        float* d = &dryDelay_[static_cast<size_t>(dryPos_) * ch];
+        float* f = &dry_[static_cast<size_t>(i) * ch];
+        for (int c = 0; c < ch; ++c) std::swap(d[c], f[c]);
+        dryPos_ = (dryPos_ + 1) % L;
+    }
+    const float mixTarget = params_.enabled ? 0.0f : 1.0f;
+    const float mixStep = static_cast<float>(1.0 / (0.05 * sampleRate_));
+    bool finite = true;
+    for (int i = 0; i < n; ++i) {
+        if (bypassMix_ < mixTarget) bypassMix_ = std::min(mixTarget, bypassMix_ + mixStep);
+        else if (bypassMix_ > mixTarget) bypassMix_ = std::max(mixTarget, bypassMix_ - mixStep);
+        float* f = x + static_cast<size_t>(i) * ch;
+        const float* d = &dry_[static_cast<size_t>(i) * ch];
+        for (int c = 0; c < ch; ++c) {
+            if (bypassMix_ >= 1.0f) f[c] = d[c];  // exact original when fully bypassed
+            else if (bypassMix_ > 0.0f) f[c] = f[c] + bypassMix_ * (d[c] - f[c]);
+            if (!std::isfinite(f[c])) finite = false;
+        }
+    }
+    if (!finite) {
+        // Never let invalid samples reach the speakers: pass the original audio and start fresh.
+        std::memcpy(x, dry_.data(), count * sizeof(float));
+        inMeter_.reset(); vad_.reset(); comp_.reset(); limiter_.reset();
+        levelerTargetDb_ = levelerGainDb_ = 0;
+    }
+
+    // 8. Meters.
+    float outPeak = 0;
+    for (size_t k = 0; k < count; ++k) outPeak = std::max(outPeak, std::abs(x[k]));
+    outMeter_.process(x, n);
+    meters_.inputMomentaryLufs = static_cast<float>(inMeter_.momentaryLufs());
+    meters_.inputShortTermLufs = static_cast<float>(inMeter_.shortTermLufs());
+    meters_.outputMomentaryLufs = static_cast<float>(outMeter_.momentaryLufs());
+    meters_.outputShortTermLufs = static_cast<float>(outMeter_.shortTermLufs());
+    meters_.levelerGainDb = static_cast<float>(levelerGainDb_);
+    meters_.compressorGainDb = comp_.lastReductionDb();
+    meters_.upwardGainDb = comp_.lastUpwardDb();
+    meters_.limiterGainDb = limiter_.lastGainReductionDb();
+    meters_.voiceProbability = vad_.probability();
+    meters_.inputPeakDb = linToDb(inPeak);
+    meters_.outputPeakDb = linToDb(outPeak);
+    meters_.bypassMix = bypassMix_;
+}
+
+}  // namespace sc
