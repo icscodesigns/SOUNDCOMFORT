@@ -1,6 +1,7 @@
 // SoundComfort - system effect APO that runs the engine inside audiodg.exe.
 // Copyright (c) icscodesings. All rights reserved.
 #include "SoundComfortApo.h"
+#include "ApoLog.h"
 
 #include <ks.h>
 #include <ksmedia.h>
@@ -30,8 +31,14 @@ STDMETHODIMP SoundComfortApo::QueryInterface(REFIID riid, void** ppv) {
         *ppv = static_cast<IAudioProcessingObjectConfiguration*>(this);
     else if (riid == __uuidof(IAudioSystemEffects))
         *ppv = static_cast<IAudioSystemEffects*>(this);
-    else
+    else {
+        wchar_t iid[64] = L"";
+        StringFromGUID2(riid, iid, 64);
+        char a[64] = "";
+        WideCharToMultiByte(CP_UTF8, 0, iid, -1, a, 64, nullptr, nullptr);
+        ApoLog("QueryInterface %s -> E_NOINTERFACE", a);
         return E_NOINTERFACE;
+    }
     AddRef();
     return S_OK;
 }
@@ -77,7 +84,8 @@ STDMETHODIMP SoundComfortApo::GetRegistrationProperties(APO_REG_PROPERTIES** ppR
     return S_OK;
 }
 
-STDMETHODIMP SoundComfortApo::Initialize(UINT32, BYTE*) {
+STDMETHODIMP SoundComfortApo::Initialize(UINT32 cbDataSize, BYTE*) {
+    ApoLog("Initialize size=%u", cbDataSize);
     // System effect initialization data (endpoint property stores) is not needed:
     // all settings come from the shared block, identical for every device.
     return S_OK;
@@ -95,8 +103,29 @@ HRESULT SoundComfortApo::CheckFormat(IAudioMediaType* format) {
     return S_OK;
 }
 
+static void Describe(IAudioMediaType* t, char* buf, size_t size) {
+    if (!t) { std::snprintf(buf, size, "null"); return; }
+    UNCOMPRESSEDAUDIOFORMAT u{};
+    BOOL compressed = FALSE;
+    t->IsCompressedFormat(&compressed);
+    if (FAILED(t->GetUncompressedAudioFormat(&u))) { std::snprintf(buf, size, "?(compressed=%d)", compressed); return; }
+    std::snprintf(buf, size, "%s %luch %lub/%lu %.0fHz mask=0x%lx", u.guidFormatType == kFloatSubtype ? "float" : "pcm",
+                  u.dwSamplesPerFrame, u.dwBytesPerSampleContainer * 8, u.dwValidBitsPerSample, u.fFramesPerSecond,
+                  u.dwChannelMask);
+}
+
 STDMETHODIMP SoundComfortApo::IsInputFormatSupported(IAudioMediaType* pOpposite, IAudioMediaType* pRequested,
                                                      IAudioMediaType** ppSupported) {
+    const HRESULT hr = CheckInputFormat(pOpposite, pRequested, ppSupported);
+    char a[128], b[128];
+    Describe(pOpposite, a, sizeof(a));
+    Describe(pRequested, b, sizeof(b));
+    ApoLog("IsFormatSupported opposite=[%s] requested=[%s] -> 0x%08lx", a, b, static_cast<unsigned long>(hr));
+    return hr;
+}
+
+HRESULT SoundComfortApo::CheckInputFormat(IAudioMediaType* pOpposite, IAudioMediaType* pRequested,
+                                          IAudioMediaType** ppSupported) {
     if (!pRequested || !ppSupported) return E_POINTER;
     *ppSupported = nullptr;
     HRESULT hr = CheckFormat(pRequested);
@@ -131,6 +160,7 @@ STDMETHODIMP SoundComfortApo::GetInputChannelCount(UINT32* pu32ChannelCount) {
 
 STDMETHODIMP SoundComfortApo::LockForProcess(UINT32 numIn, APO_CONNECTION_DESCRIPTOR** in, UINT32 numOut,
                                              APO_CONNECTION_DESCRIPTOR** out) {
+    ApoLog("LockForProcess in=%u out=%u maxFrames=%u", numIn, numOut, (numIn && in && in[0]) ? in[0]->u32MaxFrameCount : 0);
     if (locked_) return E_FAIL;
     if (numIn != 1 || numOut != 1 || !in || !out || !in[0] || !out[0]) return E_INVALIDARG;
     if (FAILED(CheckFormat(in[0]->pFormat)) || FAILED(CheckFormat(out[0]->pFormat))) return APOERR_FORMAT_NOT_SUPPORTED;
@@ -153,10 +183,15 @@ STDMETHODIMP SoundComfortApo::LockForProcess(UINT32 numIn, APO_CONNECTION_DESCRI
     blocks_ = 0;
     framesSinceMeters_ = 0;
     locked_ = true;
+    char d[128];
+    Describe(in[0]->pFormat, d, sizeof(d));
+    ApoLog("LockForProcess OK [%s] shared=%d latency=%d frames", d, shared_.IsOpen() ? 1 : 0, engine_.latencyFrames());
+    loggedFirstBlock_ = false;
     return S_OK;
 }
 
 STDMETHODIMP SoundComfortApo::UnlockForProcess() {
+    ApoLog("UnlockForProcess blocks=%llu", static_cast<unsigned long long>(blocks_));
     if (!locked_) return E_FAIL;
     locked_ = false;
     shared_.Close();
@@ -234,6 +269,10 @@ STDMETHODIMP_(void) SoundComfortApo::APOProcess(UINT32 numIn, APO_CONNECTION_PRO
     ApplySettingsIfChanged();
     engine_.process(output, static_cast<int>(frames));
     ++blocks_;
+    if (!loggedFirstBlock_) {
+        loggedFirstBlock_ = true;
+        ApoLog("first block frames=%u flags=%u inplace=%d", frames, src->u32BufferFlags, input == output ? 1 : 0);
+    }
     PublishMeters(frames);
 
     dst->u32ValidFrameCount = frames;

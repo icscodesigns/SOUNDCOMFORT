@@ -7,6 +7,7 @@
 #include <string>
 
 #include "SoundComfortApo.h"
+#include "ApoLog.h"
 
 namespace sc {
 
@@ -39,6 +40,7 @@ public:
         if (!apo) return E_OUTOFMEMORY;
         const HRESULT hr = apo->QueryInterface(riid, ppv);
         apo->Release();
+        ApoLog("CreateInstance -> 0x%08lx", static_cast<unsigned long>(hr));
         return hr;
     }
     STDMETHODIMP LockServer(BOOL lock) override {
@@ -73,6 +75,11 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = instance;
         DisableThreadLibraryCalls(instance);
+        wchar_t exe[MAX_PATH] = L"";
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        char exeA[MAX_PATH] = "";
+        WideCharToMultiByte(CP_UTF8, 0, exe, -1, exeA, MAX_PATH, nullptr, nullptr);
+        ApoLog("DLL loaded in %s", exeA);
     }
     return TRUE;
 }

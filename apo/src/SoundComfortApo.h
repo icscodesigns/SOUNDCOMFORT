@@ -53,6 +53,9 @@ public:
     static Params ParamsFromShared(const SharedSettings& s);
 
 private:
+    HRESULT CheckInputFormat(IAudioMediaType* pOpposite, IAudioMediaType* pRequested, IAudioMediaType** ppSupported);
+    bool loggedFirstBlock_ = false;
+
     void ApplySettingsIfChanged();
     void PublishMeters(UINT32 frames);
 
