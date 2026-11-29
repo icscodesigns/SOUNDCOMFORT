@@ -329,14 +329,12 @@ internal sealed class MainWindow : Window
         grid.Children.Add(SliderBlock("Volumen de salida", "Volumen final de SoundComfort", _volume, _volumeValue, Help(Setting.Volume), new Thickness(14, 0, 0, 0)));
 
         // Third row: peak protection switch and its ceiling, laid out like the sliders above.
-        var peakHead = new DockPanel();
+        // The switch sits where the sliders are, so the explanations line up across the row.
+        var peakHead = Theme.Label("Protección de picos", 13, Theme.Text, FontWeights.SemiBold);
+        var peakRow = new Border { Height = 26, Margin = new Thickness(0, 4, 0, 0), Child = _peaks };
+        _peaks.HorizontalAlignment = HorizontalAlignment.Left;
         _peaks.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(_peaks, Dock.Right);
-        peakHead.Children.Add(_peaks);
-        peakHead.Children.Add(Theme.Label("Protección de picos", 13, Theme.Text, FontWeights.SemiBold).With(t => t.VerticalAlignment = VerticalAlignment.Center));
-        var peakHelp = Help(Setting.PeakProtection);
-        peakHelp.Margin = new Thickness(0, 6, 0, 0);
-        grid.Children.Add(new StackPanel { Margin = new Thickness(0, 12, 14, 0), Children = { peakHead, peakHelp } });
+        grid.Children.Add(new StackPanel { Margin = new Thickness(0, 12, 14, 0), Children = { peakHead, peakRow, Help(Setting.PeakProtection) } });
         _ceiling.ToolTip = "Techo: nivel máximo de los picos";
         grid.Children.Add(SliderBlock("Techo de picos", "Nivel máximo de los picos", _ceiling, _ceilingValue, Help(Setting.Ceiling), new Thickness(14, 12, 0, 0)));
         return Theme.CardBox(Theme.Column(Theme.Heading("Ajustes finos"), grid), new Thickness(20, 18, 20, 18));
@@ -659,8 +657,9 @@ internal sealed class MainWindow : Window
             };
         var statusBrush = e.Status == EndpointStatus.Installed ? Theme.Accent : e.Status == EndpointStatus.NeedsRepair ? Theme.Warning : Theme.TextFaint;
         var texts = Theme.Column(
-            Theme.Label(e.DisplayName + (e.IsDefault ? "  ·  predeterminado" : ""), 13, Theme.Text, FontWeights.SemiBold),
-            Theme.Label(status, 12, statusBrush));
+            Theme.Label(e.DisplayName, 13, Theme.Text, FontWeights.SemiBold),
+            Theme.Row(Theme.Label(status, 12, statusBrush),
+                      Theme.Label(e.IsDefault ? "  ·  salida predeterminada" : "", 12, Theme.TextFaint)));
         texts.VerticalAlignment = VerticalAlignment.Center;
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };

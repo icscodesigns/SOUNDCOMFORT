@@ -13,7 +13,7 @@ public static class SettingHelp
         Setting.Intensity => ("Más: corrige antes y con más fuerza", "Menos: cambios más lentos y naturales"),
         Setting.Compression => ("Más: susurros y explosiones más parecidos", "Menos: conserva la dinámica original"),
         Setting.Dialog => ("Más: voces más presentes", "Menos: sonido más neutro"),
-        Setting.Volume => ("Más: más volumen final", "Menos: más margen sin tocar Windows"),
+        Setting.Volume => ("Más: más volumen", "Menos: más bajo sin tocar Windows"),
         Setting.PeakProtection => ("Activada: ningún golpe supera el techo", "Desactivada: los picos pasan tal cual"),
         Setting.Ceiling => ("Más alto: picos con más pegada", "Más bajo: picos más suaves, más seguro"),
         _ => ("", ""),
@@ -53,9 +53,9 @@ public static class SettingHelp
         Setting.Volume => value switch
         {
             < 1f => "Ahora: silencio.",
-            < 50f => "Ahora: reduce bastante el volumen tras el procesado.",
-            < 95f => "Ahora: reduce un poco el volumen tras el procesado.",
-            _ => "Ahora: sin reducción; usa el volumen de Windows como siempre.",
+            < 50f => "Ahora: baja bastante el volumen final.",
+            < 95f => "Ahora: baja un poco el volumen final.",
+            _ => "Ahora: sin reducción; manda el volumen de Windows.",
         },
         Setting.PeakProtection => value >= 0.5f
             ? "Ahora: protege tus oídos y altavoces de golpes repentinos."

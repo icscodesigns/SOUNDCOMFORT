@@ -30,7 +30,7 @@ internal static class Theme
     public static readonly Brush WarningSoft = Freeze(new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xB8, 0x4D)));
     public static readonly Brush Danger = Freeze(new SolidColorBrush(Rgb(0xFF, 0x6B, 0x6B)));
     public static readonly Brush Overlay = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0x06, 0x07, 0x0A)));
-    public static readonly Brush InputLine = Freeze(new SolidColorBrush(Rgb(0x6B, 0x74, 0x88)));
+    public static readonly Brush InputLine = Freeze(new SolidColorBrush(Rgb(0xB4, 0xBC, 0xCC)));
 
     public static readonly Brush AccentGradient = Freeze(new LinearGradientBrush(AccentColor, Accent2Color, 0));
 
