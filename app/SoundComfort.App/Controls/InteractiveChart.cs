@@ -83,7 +83,7 @@ internal sealed class InteractiveChart : FrameworkElement
         {
             double y = Math.Round(Math.Clamp(Y(v), 0.5, h - 0.5)) + 0.5;
             dc.DrawLine(grid, new Point(0, y), new Point(w, y));
-            var t = Text(AxisFormat(v), 10, Theme.TextFaint);
+            var t = Text(AxisFormat(v), 12, Theme.TextFaint);
             dc.DrawText(t, new Point(w - t.Width - 2, Math.Clamp(y - t.Height - 1, 0, h - t.Height)));
         }
         if (Style == ChartStyle.Bars && Min < 0 && Max > 0)
@@ -94,15 +94,15 @@ internal sealed class InteractiveChart : FrameworkElement
             dc.DrawLine(dash, new Point(0, Y(r)), new Point(w, Y(r)));
             if (ReferenceLabel.Length > 0)
             {
-                var t = Text(ReferenceLabel, 10, Theme.TextMuted);
+                var t = Text(ReferenceLabel, 12, Theme.TextMuted);
                 dc.DrawText(t, new Point(4, Math.Max(0, Y(r) - t.Height - 2)));
             }
         }
 
         // Time axis.
-        var left = Text(Ago(MeterHistory.Span(_range).TotalSeconds), 10, Theme.TextFaint);
+        var left = Text(Ago(MeterHistory.Span(_range).TotalSeconds), 12, Theme.TextFaint);
         dc.DrawText(left, new Point(0, h + 4));
-        var right = Text("ahora", 10, Theme.TextFaint);
+        var right = Text("ahora", 12, Theme.TextFaint);
         dc.DrawText(right, new Point(w - right.Width, h + 4));
 
         for (int s = 0; s < _series.Length && s < _data.Length; s++)
@@ -191,13 +191,13 @@ internal sealed class InteractiveChart : FrameworkElement
         }
 
         // Read-out card next to the line, flipped to the left near the right edge.
-        var texts = lines.ConvertAll(l => Text(l.Text, l.Bold ? 12 : 11, l.Bold ? Theme.Text : l.Brush, l.Bold));
+        var texts = lines.ConvertAll(l => Text(l.Text, l.Bold ? 13 : 12, l.Bold ? Theme.Text : l.Brush, l.Bold));
         double cw = 0, ch = 0;
         foreach (var t in texts) { cw = Math.Max(cw, t.Width); ch += t.Height + 2; }
         cw += 24; ch += 14;
         double cx = x + 12 + cw > ActualWidth ? x - 12 - cw : x + 12;
         var card = new Rect(Math.Max(0, cx), 6, cw, ch);
-        dc.DrawRoundedRectangle(Theme.Raised, new Pen(Theme.CardBorder, 1), card, 10, 10);
+        dc.DrawRoundedRectangle(Theme.Popup, new Pen(Theme.CardBorder, 1), card, 12, 12);
         double ty = card.Top + 7;
         for (int k = 0; k < texts.Count; k++)
         {

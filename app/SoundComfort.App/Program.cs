@@ -1,6 +1,7 @@
 // SoundComfort - entry point: single instance, tray, shortcut and the administrator commands.
 // Copyright (c) icscodesings. All rights reserved.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -275,6 +276,29 @@ internal static class SelfTest
             window.Height = 760;
             Pump(400);
             RenderFullContent(window, Path.Combine(outDir, "5b-ventana-muy-estrecha.png"));
+            window.Width = 380;
+            window.Height = 640;
+            Pump(400);
+            Render(window, Path.Combine(outDir, "5c-minima.png"));
+            window.Width = 1920;
+            window.Height = 1080;
+            Pump(400);
+            Render(window, Path.Combine(outDir, "7-pantalla-completa.png"));
+            string[] names = { "todo", "escuchar", "ajustes", "perfiles", "registro" };
+            foreach (var (w, h) in new[] { (1340, 900), (860, 900), (430, 760) })
+            {
+                window.Width = w;
+                window.Height = h;
+                for (int i = 1; i < names.Length; i++)
+                {
+                    window.ShowSectionForTest(i);
+                    Pump(600);
+                    RenderFullContent(window, Path.Combine(outDir, $"8-{names[i]}-{w}.png"));
+                }
+                window.ShowSectionForTest(0);
+                Pump(300);
+            }
+            Check(NothingCut(window), "ningún panel se sale de la ventana");
             window.Width = 1340;
             window.Height = 560;
             Pump(400);
@@ -357,8 +381,34 @@ internal static class SelfTest
         }
     }
 
-    private static ScrollViewer? Scroller(Window w) =>
-        ((Grid)w.Content).Children.OfType<ScrollViewer>().FirstOrDefault();
+    private static ScrollViewer? Scroller(Window w) => (w as MainWindow)?.MainScroller;
+
+    /// <summary>Every visible tile lies inside the scrolled content horizontally (nothing cut at the sides).</summary>
+    private static bool NothingCut(Window w)
+    {
+        if (Scroller(w)?.Content is not FrameworkElement content) return false;
+        foreach (var tile in FindTiles(content))
+        {
+            if (tile.Visibility != Visibility.Visible) continue;
+            var p = tile.TranslatePoint(new Point(0, 0), content);
+            if (p.X < -1 || p.X + tile.ActualWidth > content.ActualWidth + 1) return false;
+        }
+        return true;
+    }
+
+    private static IEnumerable<FrameworkElement> FindTiles(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is SoundComfort.App.Controls.TileGrid grid)
+            {
+                foreach (UIElement t in grid.Children) if (t is FrameworkElement fe) yield return fe;
+                yield break;
+            }
+            foreach (var f in FindTiles(c)) yield return f;
+        }
+    }
 
     private static bool ContentFits(Window w) => Scroller(w) is { } sv && sv.ExtentHeight <= sv.ViewportHeight + 1;
 
@@ -368,7 +418,7 @@ internal static class SelfTest
         double width = content.ActualWidth, height = content.ActualHeight;
         var bmp = new RenderTargetBitmap((int)(width * 1.5), (int)(height * 1.5), 144, 144, PixelFormats.Pbgra32);
         var bg = new DrawingVisual();
-        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, width, height));
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Room, null, new Rect(0, 0, width, height));
         bmp.Render(bg);
         var brush = new VisualBrush(content) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
         var dv = new DrawingVisual();
@@ -388,7 +438,7 @@ internal static class SelfTest
         root.Arrange(new Rect(0, 0, w.ActualWidth, w.ActualHeight));
         var bmp = new RenderTargetBitmap((int)(w.ActualWidth * 1.5), (int)(w.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32);
         var bg = new DrawingVisual();
-        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Background, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+        using (var dc = bg.RenderOpen()) dc.DrawRectangle(Theme.Room, null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
         bmp.Render(bg);
         bmp.Render(root);
         var enc = new PngBitmapEncoder();

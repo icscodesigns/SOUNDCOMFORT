@@ -17,7 +17,7 @@ internal sealed class TileGrid : Panel
     private readonly Dictionary<UIElement, int[]> _spans = new();
     private int _columns = 4;
 
-    public double Gap { get; set; } = 12;
+    public double Gap { get; set; } = 16;
 
     public int Columns
     {
@@ -41,17 +41,37 @@ internal sealed class TileGrid : Panel
 
     private double ColumnWidth(double width) => Math.Max(0, (width - Gap * (_columns - 1)) / _columns);
 
-    private IEnumerable<(UIElement Tile, int Row, int Col, int Span)> Pack()
+    /// <summary>
+    /// Places the visible tiles left to right. The last tile of a row that is not full grows to the
+    /// end of the row, so no row ever ends in an empty hole (whatever tab or width is showing).
+    /// </summary>
+    private List<(UIElement Tile, int Row, int Col, int Span)> Pack()
     {
+        var placed = new List<(UIElement Tile, int Row, int Col, int Span)>();
         int row = 0, col = 0;
         foreach (UIElement child in InternalChildren)
         {
             if (child.Visibility == Visibility.Collapsed) continue;
             int span = SpanOf(child);
-            if (col + span > _columns) { row++; col = 0; }
-            yield return (child, row, col, span);
+            if (col + span > _columns)
+            {
+                Stretch(placed);
+                row++;
+                col = 0;
+            }
+            placed.Add((child, row, col, span));
             col += span;
         }
+        Stretch(placed);
+        return placed;
+    }
+
+    private void Stretch(List<(UIElement Tile, int Row, int Col, int Span)> placed)
+    {
+        if (placed.Count == 0) return;
+        var last = placed[^1];
+        int free = _columns - (last.Col + last.Span);
+        if (free > 0) placed[^1] = (last.Tile, last.Row, last.Col, last.Span + free);
     }
 
     protected override Size MeasureOverride(Size available)
@@ -74,7 +94,7 @@ internal sealed class TileGrid : Panel
     protected override Size ArrangeOverride(Size final)
     {
         double cw = ColumnWidth(final.Width);
-        var placed = new List<(UIElement Tile, int Row, int Col, int Span)>(Pack());
+        var placed = Pack();
         var rowHeights = new List<double>();
         foreach (var (tile, row, _, _) in placed)
         {

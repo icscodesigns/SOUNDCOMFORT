@@ -181,7 +181,7 @@ internal sealed class ToggleSwitch : FrameworkElement
         EventHandler? tick = null;
         tick = (_, _) =>
         {
-            double t = Math.Min(1, (DateTime.UtcNow - start).TotalMilliseconds / 140);
+            double t = Math.Min(1, (DateTime.UtcNow - start).TotalMilliseconds / 200);
             double ease = 1 - Math.Pow(1 - t, 3);
             _knob = from + (target - from) * ease;
             InvalidateVisual();
