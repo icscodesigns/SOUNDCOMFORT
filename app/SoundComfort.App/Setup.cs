@@ -272,7 +272,7 @@ internal sealed class SetupWindow : Window
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Theme.Background;
+        Background = Theme.Room;
         FontFamily = Theme.Font;
         UseLayoutRounding = true;
         WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 40, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0, 0, 0, 1) });

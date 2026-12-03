@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace SoundComfort.App.Controls;
 
@@ -18,6 +19,8 @@ internal class ActionButton : Border
     private readonly TextBlock? _icon;
     private readonly ButtonKind _kind;
     private bool _hover, _pressed, _selected;
+    // Own brush so hover and press colours can fade instead of jumping.
+    private readonly SolidColorBrush _bg = new(Colors.Transparent);
 
     public event Action? Click;
     /// <summary>Raised on press and release; used by the "hold to compare" button.</summary>
@@ -29,7 +32,8 @@ internal class ActionButton : Border
         Focusable = true;
         FocusVisualStyle = null;
         Cursor = Cursors.Hand;
-        CornerRadius = new CornerRadius(kind == ButtonKind.Ghost ? 10 : 20);
+        CornerRadius = new CornerRadius(kind == ButtonKind.Ghost ? 12 : 22);
+        Background = _bg;
         Padding = kind == ButtonKind.Chip ? new Thickness(16, 8, 16, 8) : new Thickness(18, 9, 18, 9);
         BorderThickness = new Thickness(1);
         SnapsToDevicePixels = true;
@@ -53,7 +57,13 @@ internal class ActionButton : Border
     public string Text
     {
         get => _text.Text;
-        set { _text.Text = value; AutomationProperties.SetName(this, value); }
+        set
+        {
+            _text.Text = value;
+            _text.Visibility = value.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_icon is not null) _icon.Margin = new Thickness(0, 0, value.Length > 0 ? 8 : 0, 0);
+            if (value.Length > 0) AutomationProperties.SetName(this, value);
+        }
     }
 
     public bool IsSelected
@@ -158,11 +168,23 @@ internal class ActionButton : Border
                 Opacity = IsEnabled ? 1 : 0.4;
                 break;
         }
-        if (IsKeyboardFocused && _kind != ButtonKind.Chip) border = Theme.TextMuted;
-        if (IsKeyboardFocused && _kind == ButtonKind.Chip && !_selected) border = Theme.TextMuted;
-        Background = bg;
+        if (_kind is ButtonKind.Normal or ButtonKind.Chip && !_selected) border = Theme.CardBorder;
+        if (IsKeyboardFocused) border = Theme.Accent;
+        FadeTo(bg is SolidColorBrush sc ? sc.Color : Colors.Transparent);
         BorderBrush = border;
         _text.Foreground = fg;
         if (_icon is not null) _icon.Foreground = fg;
+    }
+
+    private void FadeTo(Color target)
+    {
+        if (!IsLoaded || !SystemParameters.ClientAreaAnimation)
+        {
+            _bg.BeginAnimation(SolidColorBrush.ColorProperty, null);
+            _bg.Color = target;
+            return;
+        }
+        var anim = new ColorAnimation(target, TimeSpan.FromMilliseconds(_pressed ? 60 : 140));
+        _bg.BeginAnimation(SolidColorBrush.ColorProperty, anim, HandoffBehavior.SnapshotAndReplace);
     }
 }
