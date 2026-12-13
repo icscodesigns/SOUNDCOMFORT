@@ -218,6 +218,15 @@ public sealed class ControlModel
 
     private void Push() => _effect.Send(EffectiveSettings);
 
+    /// <summary>Called when the user quits from the tray: the effect lives in audiodg.exe and would keep
+    /// processing with the last settings, so leave it in pass-through (without touching the saved config).</summary>
+    public void ReleaseEffect()
+    {
+        var off = Settings with { Enabled = false, BypassGainDb = 0 };
+        _effect.Send(off);
+        _store?.TrySaveEffectSettings(off);
+    }
+
     /// <summary>Saves to disk at most every second while the user drags a control.</summary>
     public bool Flush(bool force = false)
     {

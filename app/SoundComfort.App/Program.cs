@@ -77,6 +77,7 @@ internal static class Program
             exiting = true;
             model.StopRecording();
             model.Flush(force: true);
+            model.ReleaseEffect();  // the effect lives in audiodg.exe: leave it in pass-through
             window.StopTimer();
             tray?.Dispose();
             window.Close();

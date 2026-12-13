@@ -20,7 +20,7 @@ Para desinstalar: *Configuración > Aplicaciones > SoundComfort > Desinstalar*. 
 - **Ajustes finos:** cada ajuste explica debajo qué cambia al subirlo o bajarlo.
 - **Mantén para oír el original:** compara con el sonido sin procesar, al mismo volumen.
 - **Ctrl+Alt+S:** activa o desactiva el procesado desde cualquier sitio.
-- Al cerrar la ventana sigue funcionando desde la bandeja del sistema.
+- Al cerrar la ventana sigue funcionando desde la bandeja del sistema. Con "Salir" en la bandeja el efecto queda sin procesar (el audio pasa sin cambios) hasta que vuelvas a abrir la app.
 
 Si no notas ningún efecto en tu dispositivo, abre **Dispositivos** y prueba **Modo alternativo**.
 
